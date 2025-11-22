@@ -7,6 +7,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import urlparse
 
 from .domain import ExecutionReport, MAX_IDLE_GAP_MS, TimelineEvent
+from .constants import START, FINISH
 
 
 class HarParsingError(Exception):
@@ -108,8 +109,8 @@ class HarTimelineBuilder:
             if host:
                 metadata["host"] = host
 
-            start_metadata = {**metadata, "phase": "start"}
-            finish_metadata = {**metadata, "phase": "finish", "elapsed_ms": duration_ms}
+            start_metadata = {**metadata, "phase": START}
+            finish_metadata = {**metadata, "phase": FINISH, "elapsed_ms": duration_ms}
             finish_time = started + timedelta(milliseconds=duration_ms)
 
             parsed.extend(
@@ -122,7 +123,7 @@ class HarTimelineBuilder:
                         method=method,
                         url=url,
                         status=None,
-                        status_text="start",
+                        status_text=START,
                         page_ref=page_ref,
                         page_title=page_title,
                         mime_type=mime_type,
@@ -140,7 +141,7 @@ class HarTimelineBuilder:
                         method=method,
                         url=url,
                         status=status,
-                        status_text=status_text or "finish",
+                        status_text=status_text or FINISH,
                         page_ref=page_ref,
                         page_title=page_title,
                         mime_type=mime_type,

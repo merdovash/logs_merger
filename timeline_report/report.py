@@ -117,6 +117,17 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
     events = ui_events + backend_events + react_events
     events.sort(key=lambda event: event.started_at)
     events = _resequence(events)
+
+    # Calculate UI delay for backend queue events
+    last_ui_start = None
+    for event in events:
+        if event.source == "ui" and event.status_text == "start":
+            last_ui_start = event.started_at
+        
+        if event.source == "backend" and event.status_text == "queue ":
+            if last_ui_start:
+                delta = (event.started_at - last_ui_start).total_seconds() * 1000.0
+                event.metadata["ui_delay_ms"] = delta
     duration_ms = _compute_total_duration(events)
     generated_at = datetime.now(timezone.utc)
 

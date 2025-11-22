@@ -121,6 +121,11 @@ def _format_bytes(event: TimelineEvent) -> str:
 
 
 def _format_duration(event: TimelineEvent) -> str:
+    if event.metadata.get("queue_wait_ms") is not None:
+        return f"{event.metadata['queue_wait_ms']:,.0f}"
+    if event.metadata.get("ui_delay_ms") is not None:
+        return f"{event.metadata['ui_delay_ms']:,.0f}"
+
     elapsed = event.metadata.get("elapsed_ms") if event.metadata else None
     value = elapsed if isinstance(elapsed, (int, float)) else event.duration_ms
     if not value:
@@ -152,8 +157,6 @@ def _format_unified_event(event: TimelineEvent) -> str:
     src = "bl" if event.source == "backend" else ("react" if event.source == "react" else "ui")
     phase = event.metadata.get("phase", "finish")
     # Display "finsh" instead of "finish"
-    if phase == "finish":
-        phase = "finsh"
     name = _format_address(event)
     return f"[{src}][{phase}]{name}"
 

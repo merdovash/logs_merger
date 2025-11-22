@@ -14,6 +14,7 @@ from .domain import (
     TimelineEvent,
 )
 from .formatter import format_report
+from .constants import START, FINISH, QUEUE, RETURN
 
 COLUMNS = {
     "timestamp": "ВремяСобытия",
@@ -62,9 +63,9 @@ class BackendRow:
     def phase(self) -> str:
         normalized = self.message.lower()
         if "[start]" in normalized:
-            return "start"
+            return START
         if "[finish]" in normalized:
-            return "finish"
+            return FINISH
         return "other"
 
     @property
@@ -140,7 +141,9 @@ class BackendTimelineBuilder:
         return rows
 
     def _build_events(self, rows: Iterable[BackendRow]) -> List[TimelineEvent]:
-        pending: Dict[str, BackendRow] = {}
+        pending_queues: Dict[str, BackendRow] = {}
+        pending_workers: Dict[str, BackendRow] = {}
+        pending_others: Dict[str, BackendRow] = {}
         events: List[TimelineEvent] = []
         offset_delta = timedelta(milliseconds=self.offset_ms)
 
@@ -152,14 +155,29 @@ class BackendTimelineBuilder:
             if self.allowed_methods and row.method and row.method not in self.allowed_methods:
                 continue
 
-            if row.phase == "start":
-                pending[key] = row
+            is_queue_event = "[pd]" in row.message.lower()
+            is_worker_event = "[w]" in row.message.lower()
+
+            if row.phase == START:
+                if is_queue_event:
+                    pending_queues[key] = row
+                elif is_worker_event:
+                    pending_workers[key] = row
+                else:
+                    pending_others[key] = row
                 continue
 
-            if row.phase != "finish":
+            if row.phase != FINISH:
                 continue
 
-            start_row = pending.pop(key, None)
+            start_row = None
+            if is_queue_event:
+                start_row = pending_queues.pop(key, None)
+            elif is_worker_event:
+                start_row = pending_workers.pop(key, None)
+            else:
+                start_row = pending_others.pop(key, None)
+
             duration_ms = _resolve_duration(row, start_row)
             started_at = _resolve_start_time(row, start_row, duration_ms) + offset_delta
             finished_at = started_at + timedelta(milliseconds=duration_ms)
@@ -167,24 +185,41 @@ class BackendTimelineBuilder:
             metadata = _build_metadata(row, start_row, key)
             backend_method = _resolve_method(row, start_row)
 
+            start_phase_label = QUEUE if is_queue_event else START
+            finish_phase_label = RETURN if is_queue_event else FINISH
+            
+            display_method = backend_method
+            if is_worker_event:
+                display_method = f"  {backend_method}"
+
+            queue_wait_ms = None
+            if is_worker_event and key in pending_queues:
+                pd_start_row = pending_queues[key]
+                if start_row:
+                    queue_wait_ms = (start_row.timestamp - pd_start_row.timestamp).total_seconds() * 1000.0
+
+            start_meta = {**metadata, "phase": start_phase_label}
+            if queue_wait_ms is not None:
+                start_meta["queue_wait_ms"] = queue_wait_ms
+
             events.extend(
                 [
                     _make_backend_event(
-                        backend_method=backend_method,
+                        backend_method=display_method,
                         started_at=started_at,
                         status=None,
-                        status_text="start",
+                        status_text=start_phase_label,
                         key=key,
-                        metadata={**metadata, "phase": "start"},
+                        metadata=start_meta,
                         elapsed_ms=None,
                     ),
                     _make_backend_event(
-                        backend_method=backend_method,
+                        backend_method=display_method,
                         started_at=finished_at,
                         status=row.status,
-                        status_text=row.status_text or "finish",
+                        status_text=row.status_text or finish_phase_label,
                         key=key,
-                        metadata={**metadata, "phase": "finish"},
+                        metadata={**metadata, "phase": finish_phase_label},
                         elapsed_ms=duration_ms,
                     ),
                 ]
