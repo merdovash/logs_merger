@@ -31,7 +31,12 @@ def _format_table(report: ExecutionReport, limit: Optional[int] = None) -> str:
     for row in rows:
         lines.append(" | ".join(cell.ljust(widths[idx]) for idx, cell in enumerate(row)))
 
-    footer = f"\nTotal requests: {report.total_requests}, covered in {report.duration_ms:,.0f} ms"
+    footer = (
+        f"\nTotal duration: {report.duration_ms:,.0f} ms\n"
+        f"Total worker time: {report.total_worker_time_ms:,.0f} ms\n"
+        f"Total overhead: {report.total_overhead_ms:,.0f} ms\n"
+        f"Total rerender time: {report.total_rerender_time_ms:,.0f} ms"
+    )
     return "\n".join(lines) + footer
 
 
@@ -45,8 +50,10 @@ def _format_markdown(report: ExecutionReport, limit: Optional[int] = None) -> st
         lines.append(" | ".join(cell.ljust(widths[idx]) for idx, cell in enumerate(row)))
 
     lines.append("")
-    lines.append(f"Total requests: **{report.total_requests}**")
     lines.append(f"Total duration: **{report.duration_ms:,.0f} ms**")
+    lines.append(f"Total worker time: **{report.total_worker_time_ms:,.0f} ms**")
+    lines.append(f"Total overhead: **{report.total_overhead_ms:,.0f} ms**")
+    lines.append(f"Total rerender time: **{report.total_rerender_time_ms:,.0f} ms**")
     return "\n".join(lines)
 
 

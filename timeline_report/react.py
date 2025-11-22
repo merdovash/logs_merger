@@ -43,7 +43,6 @@ class ReactTimelineBuilder:
         return ExecutionReport(
             source=self.json_path,
             generated_at=datetime.now(timezone.utc),
-            total_requests=len(events),
             duration_ms=duration_ms,
             pages={},
             events=events,
@@ -80,9 +79,13 @@ class ReactTimelineBuilder:
                 # Identify top expensive components
                 top_components_list, top_name = self._get_top_components(commit, component_map)
                 
+                # Generate a unique ID for this commit to pair start/finish events
+                commit_id = f"commit_{id(commit)}_{timestamp}"
+                
                 metadata = {
                     "phase": "finish",
                     "elapsed_ms": duration,
+                    "commit_id": commit_id,
                 }
                 
                 # Adjust start time to be start of the commit
@@ -106,7 +109,7 @@ class ReactTimelineBuilder:
                         body_method=top_name,
                         bundle_name=None,
                         source="react",
-                        metadata={"phase": "start"}
+                        metadata={"phase": "start", "commit_id": commit_id}
                     ),
                     TimelineEvent(
                         sequence=0,

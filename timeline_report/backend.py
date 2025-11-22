@@ -114,7 +114,6 @@ class BackendTimelineBuilder:
         return ExecutionReport(
             source=self.csv_path,
             generated_at=datetime.now(timezone.utc),
-            total_requests=len(events),
             duration_ms=duration_ms,
             pages={},
             events=events,

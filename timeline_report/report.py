@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set
 
 from .backend import build_backend_report
-from .constants import START, QUEUE
+from .constants import START, QUEUE, FINISH
 from .domain import ExecutionReport, MAX_IDLE_GAP_MS, TimelineEvent
 from .formatter import format_report
 from .parser import build_execution_report
@@ -136,22 +136,102 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
             
             # If not found, try matching suffix (e.g. "Method" matches "Service.Method")
             if not ui_start and event.body_method:
-                 for ui_method, timestamp in ui_starts.items():
-                     if event.body_method.endswith(f".{ui_method}") or ui_method.endswith(f".{event.body_method}"):
-                         ui_start = timestamp
-                         break
-            
+                for ui_method, timestamp in ui_starts.items():
+                    if event.body_method.endswith(f".{ui_method}") or ui_method.endswith(f".{event.body_method}"):
+                        ui_start = timestamp
+                        break
+
             if ui_start:
                 delta = (event.started_at - ui_start).total_seconds() * 1000.0
                 event.metadata["ui_delay_ms"] = delta
+    # Calculate totals
+    total_worker_time = 0.0
+    total_overhead = 0.0
+    total_rerender_time = 0.0
+    
+    # For response time calculation
+    backend_finishes: Dict[str, datetime] = {}
+    
+    # Track start times for duration calculation
+    backend_starts: Dict[str, datetime] = {}
+    react_starts: Dict[str, datetime] = {}
+
+    # Find first UI finish event
+    first_ui_finish: Optional[datetime] = None
+    for event in events:
+        if event.source == "ui" and event.status_text == "finish":
+            first_ui_finish = event.started_at
+            break
+
+    for event in events:
+        # Rerender time: calculated between [react][start] and [react][finish]
+        if event.source == "react":
+            phase = event.metadata.get("phase")
+            commit_id = event.metadata.get("commit_id")
+            
+            if phase == "start" and commit_id:
+                react_starts[commit_id] = event.started_at
+            elif phase == "finish" and commit_id:
+                start_time = react_starts.pop(commit_id, None)
+                if start_time:
+                    # Only count rerenders that start AFTER the first UI finish
+                    if first_ui_finish and start_time > first_ui_finish:
+                        total_rerender_time += (event.started_at - start_time).total_seconds() * 1000.0
+
+        # Worker time: calculated between [bl][start] and [bl][finish]
+        if event.source == "backend":
+            phase = event.metadata.get("phase")
+            req_uuid = event.metadata.get("request_uuid")
+            
+            if phase == START:
+                if req_uuid:
+                    backend_starts[req_uuid] = event.started_at
+            elif phase == FINISH:
+                if req_uuid:
+                    start_time = backend_starts.pop(req_uuid, None)
+                    if start_time:
+                        total_worker_time += (event.started_at - start_time).total_seconds() * 1000.0
+                
+                if event.body_method:
+                    # For finish event, started_at is the finish time
+                    backend_finishes[event.body_method] = event.started_at
+
+        # Overhead - Network (ui_delay_ms)
+        if event.metadata.get("ui_delay_ms"):
+            total_overhead += event.metadata["ui_delay_ms"]
+            
+        # Overhead - Queue (queue_wait_ms)
+        if event.metadata.get("queue_wait_ms"):
+            total_overhead += event.metadata["queue_wait_ms"]
+
+    # Overhead - Response (UI finish - Backend finish)
+    for event in events:
+        if event.source == "ui" and event.status_text == "finish":
+             # Try exact match
+            backend_finish = backend_finishes.get(event.body_method)
+            
+            # If not found, try matching suffix
+            if not backend_finish and event.body_method:
+                for backend_method, timestamp in backend_finishes.items():
+                    if event.body_method.endswith(f".{backend_method}") or backend_method.endswith(f".{event.body_method}"):
+                        backend_finish = timestamp
+                        break
+            
+            if backend_finish:
+                response_time = (event.started_at - backend_finish).total_seconds() * 1000.0
+                if response_time > 0:
+                    total_overhead += response_time
+
     duration_ms = _compute_total_duration(events)
     generated_at = datetime.now(timezone.utc)
 
     return ExecutionReport(
         source=Path("combined"),
         generated_at=generated_at,
-        total_requests=len(events),
         duration_ms=duration_ms,
+        total_worker_time_ms=total_worker_time,
+        total_overhead_ms=total_overhead,
+        total_rerender_time_ms=total_rerender_time,
         pages=pages,
         events=events,
     )

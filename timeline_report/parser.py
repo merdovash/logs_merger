@@ -43,7 +43,6 @@ class HarTimelineBuilder:
         return ExecutionReport(
             source=self.har_path,
             generated_at=datetime.now(timezone.utc),
-            total_requests=len(events),
             duration_ms=duration_ms,
             pages=page_lookup,
             events=events,

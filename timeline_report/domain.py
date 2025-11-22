@@ -56,8 +56,10 @@ class ExecutionReport:
 
     source: Path
     generated_at: datetime
-    total_requests: int
     duration_ms: float
+    total_worker_time_ms: float = 0.0
+    total_overhead_ms: float = 0.0
+    total_rerender_time_ms: float = 0.0
     pages: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     events: List[TimelineEvent] = field(default_factory=list)
 
@@ -65,8 +67,10 @@ class ExecutionReport:
         return {
             "source": str(self.source),
             "generated_at": self.generated_at.isoformat(),
-            "total_requests": self.total_requests,
             "duration_ms": self.duration_ms,
+            "total_worker_time_ms": self.total_worker_time_ms,
+            "total_overhead_ms": self.total_overhead_ms,
+            "total_rerender_time_ms": self.total_rerender_time_ms,
             "pages": self.pages,
             "events": [event.to_dict() for event in self.events],
         }
