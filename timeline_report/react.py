@@ -46,7 +46,7 @@ class ReactTimelineBuilder:
         """Parse the React JSON and build the execution report."""
         data = self._load_json()
         events = self._build_events(data)
-        
+
         duration_ms = self._compute_total_duration(events)
         if self.max_duration_ms is not None:
             duration_ms = min(duration_ms, self.max_duration_ms)
@@ -73,7 +73,7 @@ class ReactTimelineBuilder:
     def _build_events(self, data: Dict[str, Any]) -> List[TimelineEvent]:
         """Convert React data into timeline events."""
         events: List[TimelineEvent] = []
-        
+         
         roots = data.get("dataForRoots", [])
         if not roots:
             return []
@@ -81,11 +81,11 @@ class ReactTimelineBuilder:
         for root in roots:
             component_map = self._build_component_map(root.get("snapshots", []))
             commits = root.get("commitData", [])
-            
+
             for commit in commits:
                 timestamp = commit.get("timestamp", 0)
                 duration = commit.get("duration", 0)
-                
+
                 # React timestamp is usually relative to performance.now() (navigation start)
                 started_at = self.base_time + timedelta(milliseconds=timestamp)
                 
@@ -143,7 +143,7 @@ class ReactTimelineBuilder:
                         metadata=metadata
                     )
                 ])
-                
+
                 # Add individual events for top 3 components (indented)
                 for comp_name, comp_duration in top_components_list:
                     events.append(
@@ -171,7 +171,7 @@ class ReactTimelineBuilder:
         # We don't truncate on idle gap here because we want to preserve all commits relative to base time
         # But maybe we should if requested?
         # For now, let's skip truncation to keep it simple, or apply it if needed.
-        
+
         return events
 
     def _build_component_map(self, snapshots: List[Any]) -> Dict[int, str]:
@@ -195,13 +195,13 @@ class ReactTimelineBuilder:
         
         if not actual_durations:
             return [], "React Commit"
-            
+
         # Sort actual durations by duration descending (for event name)
         actual_durations_sorted = sorted(actual_durations, key=lambda x: x[1], reverse=True)
-        
+
         # Sort self durations by duration descending (for description)
         self_durations_sorted = sorted(self_durations, key=lambda x: x[1], reverse=True)
-        
+
         # Helper to check if component name should be ignored
         def should_ignore(name: str) -> bool:
             if name in ("Anonymous", "Context.Provider", "Controls-DataEnv/context:DataContext.Provider", "OLD_FONT"):
@@ -210,10 +210,10 @@ class ReactTimelineBuilder:
             if len(name) == 1:
                 return True
             return False
-        
+
         top = []
         top_name = "React Commit"  # Default fallback
-        
+
         # Collect top 3 non-ignored components by self duration for component rows
         for item in self_durations_sorted:
             comp_id = item[0]
@@ -223,7 +223,7 @@ class ReactTimelineBuilder:
                 top.append((name, dur))
                 if len(top) >= 3:
                     break
-            
+
         # Find first non-ignored component by actual duration for the event name
         for item in actual_durations_sorted:
             comp_id = item[0]
@@ -231,7 +231,7 @@ class ReactTimelineBuilder:
             if not should_ignore(name):
                 top_name = name
                 break
-            
+
         return top, top_name
 
     def _compute_total_duration(self, events: List[TimelineEvent]) -> float:

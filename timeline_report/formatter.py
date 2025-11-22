@@ -20,6 +20,7 @@ def format_report(report: ExecutionReport, output_format: str, limit: Optional[i
         "table": _format_table,
         "markdown": _format_markdown,
         "json": _format_json,
+        "html": _format_html,
     }.get(output_format)
 
     if not formatter:
@@ -237,3 +238,264 @@ def _strip_resource_name(name: str) -> str:
     if "." not in name:
         return name
     return name.split(".")[0]
+
+
+def _format_html(report: ExecutionReport, limit: Optional[int] = None) -> str:
+    """Format the report as an interactive HTML waterfall chart using Plotly.js."""
+    events = report.events[:limit] if limit else report.events
+    
+    # Prepare data for waterfall chart
+    traces_data = []
+    colors = {
+        "ui": "#3498db",      # Blue
+        "backend": "#e74c3c",  # Red
+        "react": "#2ecc71",    # Green
+        "react-component": "#95a5a6"  # Gray
+    }
+    
+    for event in events:
+        # Determine event label
+        event_label = _format_unified_event(event)
+        
+        # Get color based on source
+        color = colors.get(event.source, "#95a5a6")
+        
+        # Make components slightly transparent
+        opacity = 0.6 if event.source == "react-component" else 0.9
+        
+        # Build hover text with details
+        hover_parts = [
+            f"<b>{event_label}</b>",
+            f"Time: {_format_timestamp(event)}",
+            f"Duration: {event.duration_ms:.2f} ms",
+        ]
+        
+        if event.status:
+            hover_parts.append(f"Status: {event.status}")
+        
+        if event.transfer_bytes:
+            hover_parts.append(f"Size: {_format_bytes(event)}")
+            
+        if event.metadata.get("ui_delay_ms"):
+            hover_parts.append(f"Network delay: {event.metadata['ui_delay_ms']:.0f} ms")
+            
+        if event.metadata.get("queue_wait_ms"):
+            hover_parts.append(f"Queue wait: {event.metadata['queue_wait_ms']:.0f} ms")
+        
+        description = _format_description(event)
+        if description:
+            hover_parts.append(f"Info: {description[:100]}")
+        
+        hover_text = "<br>".join(hover_parts)
+        
+        # Add trace for this event
+        trace = {
+            "x": [event.since_start_ms],
+            "y": [event.sequence],
+            "base": [event.since_start_ms],
+            "width": [event.duration_ms if event.duration_ms > 0 else 0.5],
+            "customdata": [event_label],
+            "hovertext": [hover_text],
+            "marker": {
+                "color": color,
+                "opacity": opacity,
+                "line": {"width": 1, "color": "#2c3e50"}
+            }
+        }
+        traces_data.append(trace)
+    
+    # Create HTML with embedded Plotly
+    html_template = """
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Timeline Waterfall Report</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        body {{
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f6fa;
+        }}
+        .container {{
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }}
+        h1 {{
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }}
+        .stats {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }}
+        .stat-card {{
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }}
+        .stat-card:nth-child(2) {{
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }}
+        .stat-card:nth-child(3) {{
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }}
+        .stat-card:nth-child(4) {{
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+        }}
+        .stat-label {{
+            font-size: 12px;
+            opacity: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }}
+        .stat-value {{
+            font-size: 28px;
+            font-weight: bold;
+            margin-top: 5px;
+        }}
+        .legend {{
+            display: flex;
+            gap: 20px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }}
+        .legend-item {{
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }}
+        .legend-color {{
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            border: 1px solid #2c3e50;
+        }}
+        #chart {{
+            margin-top: 20px;
+        }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⚡ Timeline Waterfall Report</h1>
+        <p style="color: #7f8c8d;">Source: {source}</p>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-label">Total Duration</div>
+                <div class="stat-value">{duration_ms:,.0f} ms</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Worker Time</div>
+                <div class="stat-value">{worker_time_ms:,.0f} ms</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Overhead</div>
+                <div class="stat-value">{overhead_ms:,.0f} ms</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Rerender Time</div>
+                <div class="stat-value">{rerender_ms:,.0f} ms</div>
+            </div>
+        </div>
+        
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #3498db;"></div>
+                <span>UI Events</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #e74c3c;"></div>
+                <span>Backend Events</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #2ecc71;"></div>
+                <span>React Events</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #95a5a6;"></div>
+                <span>React Components</span>
+            </div>
+        </div>
+        
+        <div id="chart"></div>
+    </div>
+    
+    <script>
+        var traces = {traces_json};
+        
+        var data = traces.map(function(trace) {{
+            return {{
+                type: 'bar',
+                orientation: 'h',
+                x: trace.width,
+                y: trace.y,
+                base: trace.x,
+                text: trace.customdata,
+                hovertemplate: trace.hovertext + '<extra></extra>',
+                marker: trace.marker,
+                showlegend: false
+            }};
+        }});
+        
+        var layout = {{
+            title: {{
+                text: 'Event Timeline',
+                font: {{ size: 16, color: '#2c3e50' }}
+            }},
+            xaxis: {{
+                title: 'Time (ms)',
+                showgrid: true,
+                gridcolor: '#ecf0f1',
+                zeroline: false
+            }},
+            yaxis: {{
+                title: 'Event Sequence',
+                showgrid: true,
+                gridcolor: '#ecf0f1',
+                autorange: 'reversed',
+                zeroline: false
+            }},
+            height: Math.max(600, traces.length * 20),
+            margin: {{ l: 80, r: 40, t: 60, b: 60 }},
+            hovermode: 'closest',
+            plot_bgcolor: '#fafafa',
+            paper_bgcolor: 'white',
+            font: {{ family: 'Segoe UI, sans-serif' }}
+        }};
+        
+        var config = {{
+            responsive: true,
+            displayModeBar: true,
+            displaylogo: false,
+            modeBarButtonsToRemove: ['lasso2d', 'select2d']
+        }};
+        
+        Plotly.newPlot('chart', data, layout, config);
+    </script>
+</body>
+</html>
+"""
+    
+    # Format the HTML
+    html_output = html_template.format(
+        source=str(report.source),
+        duration_ms=report.duration_ms,
+        worker_time_ms=report.total_worker_time_ms,
+        overhead_ms=report.total_overhead_ms,
+        rerender_ms=report.total_rerender_time_ms,
+        traces_json=json.dumps(traces_data)
+    )
+    
+    return html_output

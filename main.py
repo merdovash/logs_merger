@@ -18,7 +18,7 @@ def main():
     parser.add_argument("--har", default="./3/ui.har", help="Path to HAR file")
     parser.add_argument("--backend", default="./3/backend.csv", help="Path to backend CSV file")
     parser.add_argument("--react", default="./3/react.json", help="Path to React JSON file")
-    parser.add_argument("--format", default="markdown", choices=["table", "markdown", "json"], help="Output format")
+    parser.add_argument("--format", default="markdown", choices=["table", "markdown", "json", "html"], help="Output format")
     parser.add_argument("--limit", type=int, default=100, help="Limit number of events")
     parser.add_argument("--idle-gap", type=float, default=20000, help="Idle gap in ms")
     parser.add_argument("--backend-offset", type=float, default=-1380.0, help="Backend offset in ms")

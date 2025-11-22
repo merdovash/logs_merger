@@ -25,4 +25,8 @@ from .report import (  # noqa: F401
     render_combined_report,
     merge_reports,
 )
+from .waterfall import (  # noqa: F401
+    WaterfallChart,
+    create_waterfall_chart,
+)
 
