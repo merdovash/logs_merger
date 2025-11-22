@@ -494,7 +494,13 @@ class WaterfallChart:
                 title: 'Time (ms)',
                 showgrid: true,
                 gridcolor: '#ecf0f1',
-                zeroline: false
+                zeroline: false,
+                showspikes: true,
+                spikemode: 'across',
+                spikesnap: 'cursor',
+                spikecolor: '#e74c3c',
+                spikethickness: 2,
+                spikedash: 'solid'
             }},
             yaxis: {{
                 title: 'Event Sequence',
@@ -505,7 +511,7 @@ class WaterfallChart:
             }},
             height: {chart_height},
             margin: {{ l: 80, r: 40, t: 60, b: 60 }},
-            hovermode: 'closest',
+            hovermode: 'x unified',
             plot_bgcolor: '#fafafa',
             paper_bgcolor: 'white',
             font: {{ family: 'Segoe UI, sans-serif' }}
