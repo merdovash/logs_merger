@@ -8,7 +8,23 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Union, Tuple
+
+# Gradient utilities for lighter, richer colors
+def _hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
+    """Convert a hex color string to an (r, g, b) tuple."""
+    hex_color = hex_color.lstrip('#')
+    return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+
+def _gradient_rgba(base_hex: str, idx: int, total: int) -> str:
+    """Return an rgba color with increasing opacity for depth effect.
+
+    idx is zero‑based, total is the number of bars.
+    Opacity ranges from 0.6 to 0.95.
+    """
+    r, g, b = _hex_to_rgb(base_hex)
+    alpha = 0.6 + 0.35 * (idx / max(total - 1, 1))
+    return f"rgba({r}, {g}, {b}, {alpha:.2f})"
 
 from .domain import ExecutionReport, TimelineEvent
 from .formatter import (
@@ -37,10 +53,10 @@ class WaterfallChart:
     
     # Default color scheme
     DEFAULT_COLORS = {
-        "ui": "#3498db",          # Blue
-        "backend": "#e74c3c",     # Red
-        "react": "#2ecc71",       # Green
-        "react-component": "#95a5a6"  # Gray
+        "ui": "#007AFF",          # Apple blue
+        "backend": "#FF3B30",     # Apple red
+        "react": "#34C759",       # Apple green
+        "react-component": "#8E8E93"  # Apple gray
     }
     
     def __init__(
@@ -209,7 +225,7 @@ class WaterfallChart:
             
             hover_text = "<br>".join(hover_parts)
             
-            # Create trace
+            # Create trace with gradient color
             trace = {
                 "x": [start_time],
                 "y": [pair_idx],
@@ -218,9 +234,10 @@ class WaterfallChart:
                 "customdata": [label],
                 "hovertext": [hover_text],
                 "marker": {
-                    "color": color,
-                    "opacity": opacity,
-                    "line": {"width": 1, "color": "#2c3e50"}
+                    "color": _gradient_rgba(color, pair_idx - 1, len(pairs)),
+                    "opacity": 1.0,
+                    "width": "8px",
+                    "line": {"width": 0.5, "color": _gradient_rgba("#2c3e50", pair_idx - 1, len(pairs))}
                 }
             }
             traces_data.append(trace)
@@ -378,7 +395,7 @@ class WaterfallChart:
 """
         
         # Calculate chart height
-        chart_height = self.height if self.height else max(600, num_events * 20)
+        chart_height = self.height if self.height else max(600, num_events * 25)
         
         html_template = f"""<!DOCTYPE html>
 <html>
