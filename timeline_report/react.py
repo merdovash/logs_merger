@@ -76,24 +76,17 @@ class ReactTimelineBuilder:
                 started_at = self.base_time + timedelta(milliseconds=timestamp)
                 
                 # Identify top expensive components
-                top_components = self._get_top_components(commit, component_map)
+                top_components_list, top_name = self._get_top_components(commit, component_map)
                 
                 metadata = {
-                    "phase": "finish", # React commits are point-in-time (or duration ending at timestamp?)
-                    # Usually timestamp is when the commit happened. Duration is how long it took.
-                    # So start = timestamp - duration? Or start = timestamp?
-                    # React Profiler "timestamp" is usually the commit time.
-                    # Let's assume start = timestamp - duration.
+                    "phase": "finish",
                     "elapsed_ms": duration,
-                    "top_components": top_components
                 }
                 
                 # Adjust start time to be start of the commit
                 commit_start = started_at - timedelta(milliseconds=duration)
                 
-                # Create a pair of events? Or just one?
-                # The existing system likes pairs (start/finish).
-                
+                # Create start/finish events for the main commit
                 events.extend([
                     TimelineEvent(
                         sequence=0,
@@ -108,7 +101,7 @@ class ReactTimelineBuilder:
                         page_title=None,
                         mime_type=None,
                         transfer_bytes=None,
-                        body_method="React Commit",
+                        body_method=top_name,
                         bundle_name=None,
                         source="react",
                         metadata={"phase": "start"}
@@ -126,12 +119,35 @@ class ReactTimelineBuilder:
                         page_title=None,
                         mime_type=None,
                         transfer_bytes=None,
-                        body_method="React Commit",
+                        body_method=top_name,
                         bundle_name=None,
                         source="react",
                         metadata=metadata
                     )
                 ])
+                
+                # Add individual events for top 3 components (indented)
+                for comp_name, comp_duration in top_components_list:
+                    events.append(
+                        TimelineEvent(
+                            sequence=0,
+                            started_at=started_at,
+                            since_start_ms=0.0,
+                            duration_ms=comp_duration,
+                            method="COMPONENT",
+                            url="react://component",
+                            status=None,
+                            status_text="",
+                            page_ref=None,
+                            page_title=None,
+                            mime_type=None,
+                            transfer_bytes=None,
+                            body_method=comp_name,
+                            bundle_name=None,
+                            source="react-component",
+                            metadata={"phase": "component", "elapsed_ms": comp_duration}
+                        )
+                    )
 
         events.sort(key=lambda event: event.started_at)
         # We don't truncate on idle gap here because we want to preserve all commits relative to base time
@@ -151,23 +167,52 @@ class ReactTimelineBuilder:
                 mapping[comp_id] = name
         return mapping
 
-    def _get_top_components(self, commit: Dict[str, Any], component_map: Dict[int, str]) -> str:
-        # fiberActualDurations: [[id, duration], ...]
-        durations = commit.get("fiberActualDurations", [])
-        if not durations:
-            return ""
+    def _get_top_components(self, commit: Dict[str, Any], component_map: Dict[int, str]) -> Tuple[List[Tuple[str, float]], str]:
+        # fiberActualDurations: [[id, duration], ...] - includes child render time
+        # fiberSelfDurations: [[id, duration], ...] - own render time only
+        actual_durations = commit.get("fiberActualDurations", [])
+        self_durations = commit.get("fiberSelfDurations", [])
+        
+        if not actual_durations:
+            return [], "React Commit"
             
-        # Sort by duration descending
-        durations.sort(key=lambda x: x[1], reverse=True)
+        # Sort actual durations by duration descending (for event name)
+        actual_durations_sorted = sorted(actual_durations, key=lambda x: x[1], reverse=True)
+        
+        # Sort self durations by duration descending (for description)
+        self_durations_sorted = sorted(self_durations, key=lambda x: x[1], reverse=True)
+        
+        # Helper to check if component name should be ignored
+        def should_ignore(name: str) -> bool:
+            if name in ("Anonymous", "Context.Provider", "Controls-DataEnv/context:DataContext.Provider", "OLD_FONT"):
+                return True
+            # Ignore single-letter names (like "h", "C", etc.)
+            if len(name) == 1:
+                return True
+            return False
         
         top = []
-        for item in durations[:3]: # Top 3
+        top_name = "React Commit"  # Default fallback
+        
+        # Collect top 3 non-ignored components by self duration for component rows
+        for item in self_durations_sorted:
             comp_id = item[0]
             dur = item[1]
             name = component_map.get(comp_id, str(comp_id))
-            top.append(f"{name} ({dur:.1f}ms)")
+            if not should_ignore(name):
+                top.append((name, dur))
+                if len(top) >= 3:
+                    break
             
-        return ", ".join(top)
+        # Find first non-ignored component by actual duration for the event name
+        for item in actual_durations_sorted:
+            comp_id = item[0]
+            name = component_map.get(comp_id, str(comp_id))
+            if not should_ignore(name):
+                top_name = name
+                break
+            
+        return top, top_name
 
     def _compute_total_duration(self, events: List[TimelineEvent]) -> float:
         if not events:

@@ -135,7 +135,7 @@ def _format_timestamp(event: TimelineEvent) -> str:
 
 def _format_address(event: TimelineEvent) -> str:
     if event.body_method:
-        if event.source == "backend":
+        if event.source == "backend" or event.source == "react-component":
             return f"  {event.body_method}"
         return event.body_method
     if event.bundle_name:
@@ -144,6 +144,11 @@ def _format_address(event: TimelineEvent) -> str:
 
 
 def _format_unified_event(event: TimelineEvent) -> str:
+    if event.source == "react-component":
+        # For react components, just show the indented name without [src][phase]
+        name = _format_address(event)
+        return name
+    
     src = "bl" if event.source == "backend" else ("react" if event.source == "react" else "ui")
     phase = event.metadata.get("phase", "finish")
     # Display "finsh" instead of "finish"

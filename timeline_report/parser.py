@@ -229,7 +229,14 @@ def _should_include_entry(entry: Dict[str, Any]) -> bool:
     scheme = (parsed.scheme or "").lower()
     if not scheme:
         return True
-    return scheme in {"http", "https"}
+    if scheme not in {"http", "https"}:
+        return False
+    
+    # Exclude consumer tracking events
+    if "consumertracking" in url.lower():
+        return False
+    
+    return True
 
 
 def _truncate_on_idle_gap(events: List[TimelineEvent], max_gap_ms: float) -> List[TimelineEvent]:
