@@ -144,7 +144,7 @@ def _format_address(event: TimelineEvent) -> str:
 
 
 def _format_unified_event(event: TimelineEvent) -> str:
-    src = "bl" if event.source == "backend" else "ui"
+    src = "bl" if event.source == "backend" else ("react" if event.source == "react" else "ui")
     phase = event.metadata.get("phase", "finish")
     # Display "finsh" instead of "finish"
     if phase == "finish":
@@ -164,8 +164,10 @@ def _format_url(event: TimelineEvent) -> str:
 
 def _format_description(event: TimelineEvent) -> str:
     """Format description column - empty for backend events, UI method calls, and all finish events."""
-    # Empty for all finish events
+    # Empty for all finish events (except React which might have info)
     if event.metadata.get("phase") == "finish":
+        if event.source == "react":
+            return event.metadata.get("top_components", "")
         return ""
     if event.source == "backend":
         return ""

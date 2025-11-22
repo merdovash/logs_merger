@@ -8,16 +8,18 @@ from .backend import build_backend_report
 from .domain import ExecutionReport, MAX_IDLE_GAP_MS, TimelineEvent
 from .formatter import format_report
 from .parser import build_execution_report
+from .react import build_react_report
 
 
 def build_combined_report(
     har_file: Path | str,
     backend_file: Path | str,
+    react_file: Optional[Path | str] = None,
     *,
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
 ) -> ExecutionReport:
-    """Parse HAR + backend CSV and merge them into a single ExecutionReport."""
+    """Parse HAR + backend CSV + React JSON and merge them into a single ExecutionReport."""
 
     har_report = build_execution_report(
         har_file,
@@ -33,12 +35,26 @@ def build_combined_report(
         allowed_methods=allowed_methods or None,
     )
 
-    return merge_reports([har_report, backend_report])
+    reports = [har_report, backend_report]
+
+    if react_file:
+        # Use the start time of the first HAR event as the base time for React events
+        base_time = har_report.events[0].started_at if har_report.events else datetime.now(timezone.utc)
+        react_report = build_react_report(
+            react_file,
+            base_time=base_time,
+            idle_gap_ms=idle_gap_ms,
+            max_duration_ms=max_duration_ms,
+        )
+        reports.append(react_report)
+
+    return merge_reports(reports)
 
 
 def render_combined_report(
     har_file: Path | str,
     backend_file: Path | str,
+    react_file: Optional[Path | str] = None,
     *,
     output_format: str = "table",
     limit: Optional[int] = None,
@@ -48,6 +64,7 @@ def render_combined_report(
     report = build_combined_report(
         har_file,
         backend_file,
+        react_file=react_file,
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
     )
@@ -59,23 +76,26 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
     events: List[TimelineEvent] = []
     pages = {}
 
-    # Separate UI and backend events
+    # Separate events by source
     ui_events = []
     backend_events = []
+    react_events = []
     
     for report in reports:
         for event in report.events:
             if event.source == "backend":
                 backend_events.append(event)
+            elif event.source == "react":
+                react_events.append(event)
             else:
                 ui_events.append(event)
         pages.update(report.pages)
 
     # Synchronize UI events to backend time (guessing timezone offset)
-    _synchronize_timelines(ui_events, backend_events)
+    _synchronize_timelines(ui_events, backend_events, additional_events=react_events)
     
     # Combine all events
-    events = ui_events + backend_events
+    events = ui_events + backend_events + react_events
     events.sort(key=lambda event: event.started_at)
     events = _resequence(events)
     duration_ms = _compute_total_duration(events)
@@ -91,13 +111,19 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
     )
 
 
-def _synchronize_timelines(ui_events: List[TimelineEvent], backend_events: List[TimelineEvent]) -> None:
+def _synchronize_timelines(
+    ui_events: List[TimelineEvent],
+    backend_events: List[TimelineEvent],
+    additional_events: Optional[List[TimelineEvent]] = None,
+) -> None:
     """
     Align UI events to Backend events by centering the Backend execution within the UI request.
     This handles:
     1. Timezone offsets (e.g. 3 hours)
     2. Clock skew (e.g. 5 seconds)
     3. Network delay (spreads the overhead evenly before and after the backend execution)
+    
+    If additional_events is provided, they are also shifted by the calculated offset.
     """
     if not ui_events or not backend_events:
         return
@@ -193,6 +219,11 @@ def _synchronize_timelines(ui_events: List[TimelineEvent], backend_events: List[
     adjustment = timedelta(seconds=median_offset)
     for event in ui_events:
         event.started_at += adjustment
+        
+    # Apply offset to additional events (e.g. React)
+    if additional_events:
+        for event in additional_events:
+            event.started_at += adjustment
 
 
 def _resequence(events: List[TimelineEvent]) -> List[TimelineEvent]:
