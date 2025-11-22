@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set
 
 from .backend import build_backend_report
-from .constants import START, QUEUE, FINISH
+from .constants import START, QUEUE, FINISH, RETURN
 from .domain import ExecutionReport, MAX_IDLE_GAP_MS, TimelineEvent
 from .formatter import format_report
 from .parser import build_execution_report
@@ -177,6 +177,7 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
     
     # For response time calculation
     backend_finishes: Dict[str, datetime] = {}
+    backend_returns: Dict[str, datetime] = {}
     
     # Track start times for duration calculation
     backend_starts: Dict[str, datetime] = {}
@@ -221,6 +222,10 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
                 if event.body_method:
                     # For finish event, started_at is the finish time
                     backend_finishes[event.body_method] = event.started_at
+            elif phase == RETURN:
+                # Track return events (from queue operations)
+                if event.body_method:
+                    backend_returns[event.body_method] = event.started_at
 
         # Overhead - Network (ui_delay_ms)
         if event.metadata.get("ui_delay_ms"):
@@ -230,21 +235,35 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
         if event.metadata.get("queue_wait_ms"):
             total_overhead += event.metadata["queue_wait_ms"]
 
-    # Overhead - Response (UI finish - Backend finish)
+    # Overhead - Response (UI finish - Backend finish/return)
     for event in events:
         if event.source == "ui" and event.status_text == "finish":
-             # Try exact match
-            backend_finish = backend_finishes.get(event.body_method)
+            # Try to find backend return (queue operations) or finish (worker operations)
+            backend_completion = None
             
-            # If not found, try matching suffix
-            if not backend_finish and event.body_method:
-                for backend_method, timestamp in backend_finishes.items():
+            # First try return (for queue operations)
+            backend_completion = backend_returns.get(event.body_method)
+            
+            # If not found, try matching suffix for return
+            if not backend_completion and event.body_method:
+                for backend_method, timestamp in backend_returns.items():
                     if event.body_method.endswith(f".{backend_method}") or backend_method.endswith(f".{event.body_method}"):
-                        backend_finish = timestamp
+                        backend_completion = timestamp
                         break
             
-            if backend_finish:
-                response_time = (event.started_at - backend_finish).total_seconds() * 1000.0
+            # If still not found, try finish (for worker operations)
+            if not backend_completion:
+                backend_completion = backend_finishes.get(event.body_method)
+                
+                # If not found, try matching suffix for finish
+                if not backend_completion and event.body_method:
+                    for backend_method, timestamp in backend_finishes.items():
+                        if event.body_method.endswith(f".{backend_method}") or backend_method.endswith(f".{event.body_method}"):
+                            backend_completion = timestamp
+                            break
+            
+            if backend_completion:
+                response_time = (event.started_at - backend_completion).total_seconds() * 1000.0
                 if response_time > 0:
                     total_overhead += response_time
 
