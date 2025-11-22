@@ -22,7 +22,18 @@ def build_combined_report(
     backend_offset_ms: float = 0.0,
     react_offset_ms: float = 0.0,
 ) -> ExecutionReport:
-    """Parse HAR + backend CSV + React JSON and merge them into a single ExecutionReport."""
+    """
+    Parse HAR + backend CSV + React JSON and merge them into a single ExecutionReport.
+
+    Args:
+        har_file: Path to the HAR file.
+        backend_file: Path to the backend CSV file.
+        react_file: Optional path to the React JSON file.
+        idle_gap_ms: Max idle gap.
+        max_duration_ms: Max duration limit.
+        backend_offset_ms: Time offset for backend events.
+        react_offset_ms: Time offset for React events.
+    """
 
     har_report = build_execution_report(
         har_file,
@@ -86,6 +97,20 @@ def render_combined_report(
     backend_offset_ms: float = 0.0,
     react_offset_ms: float = 0.0,
 ) -> str:
+    """
+    Build and render a combined report.
+
+    Args:
+        har_file: Path to the HAR file.
+        backend_file: Path to the backend CSV file.
+        react_file: Optional path to the React JSON file.
+        output_format: Output format (table, markdown, json).
+        limit: Max number of events to show.
+        idle_gap_ms: Max idle gap.
+        max_duration_ms: Max duration limit.
+        backend_offset_ms: Time offset for backend events.
+        react_offset_ms: Time offset for React events.
+    """
     report = build_combined_report(
         har_file,
         backend_file,
@@ -99,6 +124,7 @@ def render_combined_report(
 
 
 def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
+    """Merge multiple execution reports into one, synchronizing events."""
     reports = [report for report in reports if report.events]
     events: List[TimelineEvent] = []
     pages = {}
@@ -238,6 +264,7 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
 
 
 def _resequence(events: List[TimelineEvent]) -> List[TimelineEvent]:
+    """Re-assign sequence numbers and recalculate offsets."""
     if not events:
         return events
     first = events[0].started_at
@@ -248,6 +275,7 @@ def _resequence(events: List[TimelineEvent]) -> List[TimelineEvent]:
 
 
 def _compute_total_duration(events: List[TimelineEvent]) -> float:
+    """Compute the total duration of the event sequence."""
     if not events:
         return 0.0
     start = events[0].started_at
@@ -256,6 +284,7 @@ def _compute_total_duration(events: List[TimelineEvent]) -> float:
 
 
 def _collect_front_methods(events: List[TimelineEvent]) -> Set[str]:
+    """Collect all method names from UI events."""
     methods: Set[str] = set()
     for event in events:
         if event.body_method:

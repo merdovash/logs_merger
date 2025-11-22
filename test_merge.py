@@ -5,6 +5,7 @@ from timeline_report.domain import TimelineEvent, ExecutionReport
 from timeline_report.report import merge_reports
 
 def test_method_based_alignment():
+    """Test that backend events are correctly aligned with UI events based on method name."""
     base_time = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
     
     # UI Report: Method "TestMethod" starts at base_time, finishes at base_time + 200ms
@@ -49,7 +50,6 @@ def test_method_based_alignment():
     ui_report = ExecutionReport(
         source=Path("ui.har"),
         generated_at=datetime.now(),
-        total_requests=2,
         duration_ms=200,
         pages={},
         events=[ui_start, ui_finish]
@@ -98,7 +98,6 @@ def test_method_based_alignment():
     backend_report = ExecutionReport(
         source=Path("backend.csv"),
         generated_at=datetime.now(),
-        total_requests=2,
         duration_ms=100,
         pages={},
         events=[backend_start, backend_finish]

@@ -30,6 +30,7 @@ class TimelineEvent:
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
+        """Convert the event to a dictionary."""
         return {
             "sequence": self.sequence,
             "started_at": self.started_at.isoformat(),
@@ -64,6 +65,7 @@ class ExecutionReport:
     events: List[TimelineEvent] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
+        """Convert the report to a dictionary."""
         return {
             "source": str(self.source),
             "generated_at": self.generated_at.isoformat(),

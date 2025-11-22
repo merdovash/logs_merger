@@ -26,6 +26,16 @@ class ReactTimelineBuilder:
         max_duration_ms: Optional[float] = None,
         offset_ms: float = 0.0,
     ):
+        """
+        Initialize the builder.
+
+        Args:
+            json_path: Path to the React JSON log file.
+            base_time: The base timestamp (navigation start) to align React events.
+            idle_gap_ms: Max idle gap.
+            max_duration_ms: Max duration limit.
+            offset_ms: Time offset.
+        """
         self.json_path = Path(json_path)
         self.base_time = base_time + timedelta(milliseconds=offset_ms)
         self.idle_gap_ms = idle_gap_ms
@@ -33,6 +43,7 @@ class ReactTimelineBuilder:
         self.offset_ms = offset_ms
 
     def build(self) -> ExecutionReport:
+        """Parse the React JSON and build the execution report."""
         data = self._load_json()
         events = self._build_events(data)
         
@@ -49,6 +60,7 @@ class ReactTimelineBuilder:
         )
 
     def _load_json(self) -> Dict[str, Any]:
+        """Load and parse the React JSON file."""
         if not self.json_path.exists():
             raise ReactParsingError(f"React log file not found: {self.json_path}")
 
@@ -59,6 +71,7 @@ class ReactTimelineBuilder:
             raise ReactParsingError(f"Invalid React JSON: {exc}") from exc
 
     def _build_events(self, data: Dict[str, Any]) -> List[TimelineEvent]:
+        """Convert React data into timeline events."""
         events: List[TimelineEvent] = []
         
         roots = data.get("dataForRoots", [])
@@ -162,6 +175,7 @@ class ReactTimelineBuilder:
         return events
 
     def _build_component_map(self, snapshots: List[Any]) -> Dict[int, str]:
+        """Map component IDs to their display names."""
         mapping = {}
         for item in snapshots:
             # item is [id, info_dict]
@@ -173,6 +187,7 @@ class ReactTimelineBuilder:
         return mapping
 
     def _get_top_components(self, commit: Dict[str, Any], component_map: Dict[int, str]) -> Tuple[List[Tuple[str, float]], str]:
+        """Identify the most expensive components in a commit."""
         # fiberActualDurations: [[id, duration], ...] - includes child render time
         # fiberSelfDurations: [[id, duration], ...] - own render time only
         actual_durations = commit.get("fiberActualDurations", [])
@@ -220,6 +235,7 @@ class ReactTimelineBuilder:
         return top, top_name
 
     def _compute_total_duration(self, events: List[TimelineEvent]) -> float:
+        """Compute the total duration of the event sequence."""
         if not events:
             return 0.0
         start = events[0].started_at
@@ -234,6 +250,16 @@ def build_react_report(
     max_duration_ms: Optional[float] = None,
     offset_ms: float = 0.0,
 ) -> ExecutionReport:
+    """
+    Build a React execution report from a JSON file.
+
+    Args:
+        json_file: Path to the JSON file.
+        base_time: Base timestamp for alignment.
+        idle_gap_ms: Max idle gap.
+        max_duration_ms: Max duration limit.
+        offset_ms: Time offset.
+    """
     builder = ReactTimelineBuilder(
         Path(json_file),
         base_time,

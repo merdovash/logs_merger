@@ -57,10 +57,12 @@ class BackendRow:
 
     @property
     def key(self) -> Optional[str]:
+        """Return a unique key for correlating start/finish events."""
         return self.request_uuid or self.uuid or self.task_id
 
     @property
     def phase(self) -> str:
+        """Determine the phase of the event (start, finish, or other)."""
         normalized = self.message.lower()
         if "[start]" in normalized:
             return START
@@ -70,6 +72,7 @@ class BackendRow:
 
     @property
     def status(self) -> Optional[int]:
+        """Extract HTTP status code from the message if present."""
         match = STATUS_RE.search(self.message)
         if not match:
             return None
@@ -80,6 +83,7 @@ class BackendRow:
 
     @property
     def status_text(self) -> str:
+        """Extract status text from the message if present."""
         match = STATUS_RE.search(self.message)
         if not match:
             return ""
@@ -98,6 +102,16 @@ class BackendTimelineBuilder:
         allowed_methods: Optional[Set[str]] = None,
         offset_ms: float = 0.0,
     ):
+        """
+        Initialize the builder.
+
+        Args:
+            csv_path: Path to the backend CSV log file.
+            idle_gap_ms: Max gap between events to consider them part of the same session.
+            max_duration_ms: Optional limit on the total duration of the report.
+            allowed_methods: Optional set of method names to include.
+            offset_ms: Time offset to apply to all timestamps.
+        """
         self.csv_path = Path(csv_path)
         self.idle_gap_ms = idle_gap_ms
         self.max_duration_ms = max_duration_ms
@@ -105,6 +119,7 @@ class BackendTimelineBuilder:
         self.offset_ms = offset_ms
 
     def build(self) -> ExecutionReport:
+        """Parse the CSV and build the execution report."""
         rows = self._load_rows()
         events = self._build_events(rows)
         duration_ms = _compute_total_duration(events)
@@ -120,6 +135,7 @@ class BackendTimelineBuilder:
         )
 
     def _load_rows(self) -> List[BackendRow]:
+        """Read and parse rows from the CSV file."""
         if not self.csv_path.exists():
             raise BackendParsingError(f"Backend log file not found: {self.csv_path}")
 
@@ -140,6 +156,7 @@ class BackendTimelineBuilder:
         return rows
 
     def _build_events(self, rows: Iterable[BackendRow]) -> List[TimelineEvent]:
+        """Convert backend rows into timeline events, pairing start/finish entries."""
         pending_queues: Dict[str, BackendRow] = {}
         pending_workers: Dict[str, BackendRow] = {}
         pending_others: Dict[str, BackendRow] = {}
@@ -243,6 +260,7 @@ class BackendTimelineBuilder:
 
 
 def _parse_row(raw: Dict[str, Any]) -> BackendRow:
+    """Parse a single CSV row into a BackendRow object."""
     timestamp_raw = (raw.get(COLUMNS["timestamp"]) or "").strip()
     if not timestamp_raw:
         raise BackendParsingError("Missing timestamp")
@@ -270,6 +288,7 @@ def _parse_row(raw: Dict[str, Any]) -> BackendRow:
 
 
 def _parse_timestamp(value: str) -> datetime:
+    """Parse timestamp string from backend logs (UTC+3)."""
     # Backend logs are in UTC+3
     tz = timezone(timedelta(hours=3))
     for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
@@ -282,6 +301,7 @@ def _parse_timestamp(value: str) -> datetime:
 
 
 def _safe_float(value: Any) -> Optional[float]:
+    """Safely convert a value to float, handling commas and None."""
     if value is None:
         return None
     text = str(value).strip().replace(",", ".")
@@ -294,6 +314,7 @@ def _safe_float(value: Any) -> Optional[float]:
 
 
 def _normalize_method_name(method: str) -> str:
+    """Normalize method name by removing numeric suffixes."""
     if "/" in method:
         base, suffix = method.rsplit("/", 1)
         if suffix.isdigit():
@@ -302,6 +323,7 @@ def _normalize_method_name(method: str) -> str:
 
 
 def _resolve_duration(row: BackendRow, start_row: Optional[BackendRow]) -> float:
+    """Calculate duration based on row data or time difference with start row."""
     if row.duration_ms is not None:
         return row.duration_ms
     if start_row is not None:
@@ -310,6 +332,7 @@ def _resolve_duration(row: BackendRow, start_row: Optional[BackendRow]) -> float
 
 
 def _resolve_start_time(row: BackendRow, start_row: Optional[BackendRow], duration_ms: float) -> datetime:
+    """Determine the start time of the event."""
     if start_row is not None:
         return start_row.timestamp
     if duration_ms:
@@ -318,6 +341,7 @@ def _resolve_start_time(row: BackendRow, start_row: Optional[BackendRow], durati
 
 
 def _build_metadata(row: BackendRow, start_row: Optional[BackendRow], key: str) -> Dict[str, Any]:
+    """Construct metadata dictionary from row and start_row."""
     metadata = {
         "host": row.host or (start_row.host if start_row else None),
         "pool": row.pool or (start_row.pool if start_row else None),
@@ -332,6 +356,7 @@ def _build_metadata(row: BackendRow, start_row: Optional[BackendRow], key: str) 
 
 
 def _resolve_method(row: BackendRow, start_row: Optional[BackendRow]) -> str:
+    """Determine the method name, preferring the one from start_row."""
     return (start_row.method if start_row and start_row.method else row.method) or "UNKNOWN"
 
 
@@ -345,6 +370,7 @@ def _make_backend_event(
     metadata: Dict[str, Any],
     elapsed_ms: Optional[float],
 ) -> TimelineEvent:
+    """Create a TimelineEvent for a backend operation."""
     meta = dict(metadata)
     if elapsed_ms is not None:
         meta["elapsed_ms"] = elapsed_ms
@@ -369,6 +395,7 @@ def _make_backend_event(
 
 
 def _format_backend_url_simple(metadata: Dict[str, Any]) -> str:
+    """Format a simple backend URL for display."""
     host = metadata.get("host")
     if not host:
         return "backend://unknown"
@@ -376,6 +403,7 @@ def _format_backend_url_simple(metadata: Dict[str, Any]) -> str:
 
 
 def _truncate_on_idle_gap(events: List[TimelineEvent], max_gap_ms: float) -> List[TimelineEvent]:
+    """Truncate the list of events if a large idle gap is encountered."""
     if not events or max_gap_ms <= 0:
         return events
 
@@ -391,6 +419,7 @@ def _truncate_on_idle_gap(events: List[TimelineEvent], max_gap_ms: float) -> Lis
 
 
 def _compute_total_duration(events: List[TimelineEvent]) -> float:
+    """Compute the total duration of the event sequence."""
     if not events:
         return 0.0
     start = events[0].started_at
@@ -406,6 +435,16 @@ def build_backend_report(
     allowed_methods: Optional[Set[str]] = None,
     offset_ms: float = 0.0,
 ) -> ExecutionReport:
+    """
+    Build a backend execution report from a CSV file.
+
+    Args:
+        csv_file: Path to the CSV file.
+        idle_gap_ms: Max idle gap.
+        max_duration_ms: Max duration limit.
+        allowed_methods: Set of allowed methods.
+        offset_ms: Time offset.
+    """
     builder = BackendTimelineBuilder(
         Path(csv_file),
         idle_gap_ms=idle_gap_ms,
@@ -426,6 +465,18 @@ def render_backend_report(
     allowed_methods: Optional[Set[str]] = None,
     offset_ms: float = 0.0,
 ) -> str:
+    """
+    Render a backend report to a string.
+
+    Args:
+        csv_file: Path to the CSV file.
+        output_format: Output format (table, markdown, json).
+        limit: Max number of events to show.
+        idle_gap_ms: Max idle gap.
+        max_duration_ms: Max duration limit.
+        allowed_methods: Set of allowed methods.
+        offset_ms: Time offset.
+    """
     report = build_backend_report(
         csv_file,
         idle_gap_ms=idle_gap_ms,
@@ -437,6 +488,7 @@ def render_backend_report(
 
 
 def main(argv: Optional[Iterable[str]] = None) -> int:
+    """Main entry point for the backend report generator."""
     parser = argparse.ArgumentParser(
         description="Build a chronological execution report from backend CSV logs.",
     )

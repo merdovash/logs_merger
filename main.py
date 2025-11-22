@@ -1,7 +1,19 @@
+"""
+This script provides a command-line interface to generate a combined timeline report.
+
+It parses command-line arguments for input files (HAR, backend CSV, React JSON),
+output format, event limits, and time offsets, then renders the report.
+"""
 import argparse
-from timeline_report import render_combined_report, MAX_IDLE_GAP_MS
+from timeline_report import render_combined_report
+
 
 def main():
+    """
+    Main entry point for generating the timeline report.
+    
+    Parses command line arguments and prints the rendered report to stdout.
+    """
     parser = argparse.ArgumentParser(description="Generate timeline report.")
     parser.add_argument("--har", default="./3/ui.har", help="Path to HAR file")
     parser.add_argument("--backend", default="./3/backend.csv", help="Path to backend CSV file")

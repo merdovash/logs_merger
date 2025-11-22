@@ -1,3 +1,4 @@
+"""Constants used across the timeline report application."""
 START = "start "
 FINISH = "finish"
 QUEUE = "queue "

@@ -8,6 +8,14 @@ from .domain import ExecutionReport, TimelineEvent
 
 
 def format_report(report: ExecutionReport, output_format: str, limit: Optional[int] = None) -> str:
+    """
+    Format the execution report into the specified format.
+
+    Args:
+        report: The execution report to format.
+        output_format: The desired output format (table, markdown, json).
+        limit: Optional limit on the number of events to include.
+    """
     formatter = {
         "table": _format_table,
         "markdown": _format_markdown,
@@ -21,6 +29,7 @@ def format_report(report: ExecutionReport, output_format: str, limit: Optional[i
 
 
 def _format_table(report: ExecutionReport, limit: Optional[int] = None) -> str:
+    """Format the report as a plain text table."""
     headers, rows, widths = _prepare_table_data(report, limit)
 
     lines = []
@@ -41,6 +50,7 @@ def _format_table(report: ExecutionReport, limit: Optional[int] = None) -> str:
 
 
 def _format_markdown(report: ExecutionReport, limit: Optional[int] = None) -> str:
+    """Format the report as a Markdown table."""
     headers, rows, widths = _prepare_table_data(report, limit)
 
     header_line = " | ".join(header.ljust(widths[idx]) for idx, header in enumerate(headers))
@@ -60,6 +70,7 @@ def _format_markdown(report: ExecutionReport, limit: Optional[int] = None) -> st
 def _prepare_table_data(
     report: ExecutionReport, limit: Optional[int] = None
 ) -> Tuple[List[str], List[List[str]], List[int]]:
+    """Prepare headers, rows, and column widths for table formatting."""
     events = report.events[:limit] if limit else report.events
     headers = ["#", "timestamp", "t+ms", "dur", "event", "bytes", "description"]
     rows = [
@@ -84,6 +95,7 @@ def _prepare_table_data(
 
 
 def _format_json(report: ExecutionReport, limit: Optional[int] = None) -> str:
+    """Format the report as a JSON string."""
     if limit:
         limited = report.to_dict()
         limited["events"] = limited["events"][:limit]
@@ -94,6 +106,7 @@ def _format_json(report: ExecutionReport, limit: Optional[int] = None) -> str:
 
 
 def _shorten(value: str, max_len: int) -> str:
+    """Truncate a string to max_len, keeping the start and end."""
     if len(value) <= max_len:
         return value
     half = (max_len - 3) // 2
@@ -101,6 +114,7 @@ def _shorten(value: str, max_len: int) -> str:
 
 
 def _format_status(event: TimelineEvent) -> str:
+    """Format the status code and text."""
     if event.status is None:
         if event.status_text:
             return event.status_text
@@ -111,6 +125,7 @@ def _format_status(event: TimelineEvent) -> str:
 
 
 def _format_bytes(event: TimelineEvent) -> str:
+    """Format the transfer size in bytes, KB, or MB."""
     # Only show bytes for finish events (when transfer actually completes)
     if event.metadata.get("phase") != "finish":
         return "-"
@@ -128,6 +143,7 @@ def _format_bytes(event: TimelineEvent) -> str:
 
 
 def _format_duration(event: TimelineEvent) -> str:
+    """Format the duration or delay in milliseconds."""
     if event.metadata.get("queue_wait_ms") is not None:
         return f"{event.metadata['queue_wait_ms']:,.0f}"
     if event.metadata.get("ui_delay_ms") is not None:
@@ -146,6 +162,7 @@ def _format_timestamp(event: TimelineEvent) -> str:
 
 
 def _format_address(event: TimelineEvent) -> str:
+    """Format the address/method column."""
     if event.body_method:
         if event.source == "backend" or event.source == "react-component":
             return f"  {event.body_method}"
@@ -156,6 +173,7 @@ def _format_address(event: TimelineEvent) -> str:
 
 
 def _format_unified_event(event: TimelineEvent) -> str:
+    """Format the unified event column (source + phase + address)."""
     if event.source == "react-component":
         # For react components, just show the indented name without [src][phase]
         name = _format_address(event)
@@ -169,6 +187,7 @@ def _format_unified_event(event: TimelineEvent) -> str:
 
 
 def _format_url(event: TimelineEvent) -> str:
+    """Format the URL, potentially humanizing resource paths."""
     display = event.url
     if event.bundle_name:
         friendly = _humanize_resource_url(display)
@@ -194,6 +213,7 @@ def _format_description(event: TimelineEvent) -> str:
 
 
 def _humanize_resource_url(url: str) -> Optional[str]:
+    """Attempt to make a resource URL more readable."""
     if not isinstance(url, str):
         return None
     parsed = urlparse(url)
@@ -213,6 +233,7 @@ def _humanize_resource_url(url: str) -> Optional[str]:
 
 
 def _strip_resource_name(name: str) -> str:
+    """Remove extension from resource name."""
     if "." not in name:
         return name
     return name.split(".")[0]

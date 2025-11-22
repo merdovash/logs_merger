@@ -24,11 +24,20 @@ class HarTimelineBuilder:
         idle_gap_ms: float = MAX_IDLE_GAP_MS,
         max_duration_ms: Optional[float] = None,
     ):
+        """
+        Initialize the builder.
+
+        Args:
+            har_path: Path to the HAR file.
+            idle_gap_ms: Max idle gap.
+            max_duration_ms: Max duration limit.
+        """
         self.har_path = Path(har_path)
         self.idle_gap_ms = idle_gap_ms
         self.max_duration_ms = max_duration_ms
 
     def build(self) -> ExecutionReport:
+        """Parse the HAR and build the execution report."""
         raw = self._load_har()
         raw_entries = raw.get("log", {}).get("entries")
         if not raw_entries:
@@ -49,6 +58,7 @@ class HarTimelineBuilder:
         )
 
     def _load_har(self) -> Dict[str, Any]:
+        """Load and parse the HAR JSON file."""
         if not self.har_path.exists():
             raise HarParsingError(f"HAR file not found: {self.har_path}")
 
@@ -59,6 +69,7 @@ class HarTimelineBuilder:
             raise HarParsingError(f"Invalid HAR JSON: {exc}") from exc
 
     def _build_page_lookup(self, pages_raw: Optional[Iterable[Dict[str, Any]]]) -> Dict[str, Dict[str, Any]]:
+        """Create a lookup dictionary for pages by ID."""
         lookup: Dict[str, Dict[str, Any]] = {}
         if not pages_raw:
             return lookup
@@ -79,6 +90,7 @@ class HarTimelineBuilder:
         entries: Iterable[Dict[str, Any]],
         page_lookup: Dict[str, Dict[str, Any]],
     ) -> List[TimelineEvent]:
+        """Convert HAR entries into timeline events."""
         parsed: List[TimelineEvent] = []
         for entry in entries:
             if not _should_include_entry(entry):
@@ -172,6 +184,7 @@ class HarTimelineBuilder:
         return limited
 
     def _compute_total_duration(self, events: List[TimelineEvent]) -> float:
+        """Compute the total duration of the event sequence."""
         if not events:
             return 0.0
         start = events[0].started_at
@@ -183,12 +196,14 @@ TZ = timezone(timedelta(hours=3))
 
 
 def _parse_datetime(value: str) -> datetime:
+    """Parse ISO format datetime string."""
     dt = datetime.fromisoformat(value)
     dt = dt.replace(tzinfo=TZ) + timedelta(hours=3)
     return dt
 
 
 def _safe_float(raw: Any) -> float:
+    """Safely convert a value to float, defaulting to 0.0."""
     try:
         return float(raw)
     except (TypeError, ValueError):
@@ -196,6 +211,7 @@ def _safe_float(raw: Any) -> float:
 
 
 def _pick_transfer_size(response: Dict[str, Any]) -> Optional[int]:
+    """Determine the transfer size from response data."""
     # Try various size fields in order of preference
     for candidate in ("_transferSize", "encodedBodySize", "bodySize"):
         size = response.get(candidate)
@@ -220,6 +236,7 @@ def _pick_transfer_size(response: Dict[str, Any]) -> Optional[int]:
 
 
 def _should_include_entry(entry: Dict[str, Any]) -> bool:
+    """Determine if a HAR entry should be included in the report."""
     request = entry.get("request") or {}
     url = request.get("url")
     if not isinstance(url, str):
@@ -239,6 +256,7 @@ def _should_include_entry(entry: Dict[str, Any]) -> bool:
 
 
 def _truncate_on_idle_gap(events: List[TimelineEvent], max_gap_ms: float) -> List[TimelineEvent]:
+    """Truncate the list of events if a large idle gap is encountered."""
     if not events or max_gap_ms <= 0:
         return events
 
@@ -254,6 +272,7 @@ def _truncate_on_idle_gap(events: List[TimelineEvent], max_gap_ms: float) -> Lis
 
 
 def _extract_body_method(request: Dict[str, Any]) -> Optional[str]:
+    """Extract RPC method name from request body if present."""
     if request.get("method", "").upper() != "POST":
         return None
 
@@ -275,6 +294,7 @@ def _extract_body_method(request: Dict[str, Any]) -> Optional[str]:
 
 
 def _extract_bundle_name(request: Dict[str, Any], response: Dict[str, Any]) -> Optional[str]:
+    """Extract bundle/resource name from URL if it looks like a static resource."""
     if request.get("method", "").upper() != "GET":
         return None
 
@@ -295,6 +315,7 @@ def _extract_bundle_name(request: Dict[str, Any], response: Dict[str, Any]) -> O
 
 
 def _looks_like_resource(name: str, response: Dict[str, Any]) -> bool:
+    """Check if the name or response mime type suggests a static resource."""
     resource_exts = {
         ".js",
         ".css",

@@ -7,14 +7,20 @@ from pprint import pprint
 from typing import List, Generator, Optional, Dict
 
 Data = dict
+"""
+Draft implementation for React profile parsing.
+This module contains experimental code for analyzing React Profiler data.
+"""
 
 
 def load_react_profile(file_path: str) -> Data:
+    """Load React profile JSON data."""
     with open(file_path) as file:
         return json.load(file)
 
 
 class ActionType(IntEnum):
+    """Enumeration of React tree operation types."""
     TREE_OPERATION_ADD = 1
     TREE_OPERATION_REMOVE = 2
     TREE_OPERATION_REORDER_CHILDREN = 3
@@ -26,6 +32,7 @@ class ActionType(IntEnum):
 
 @dataclasses.dataclass
 class Action:
+    """Represents a React tree operation action."""
     type: ActionType
     node_id: int
     key_id: Optional[int] = None
@@ -40,6 +47,7 @@ class Action:
 
 @dataclasses.dataclass
 class Changes:
+    """Represents changes that triggered a render."""
     state: List[str]
     props: List[str]
     hooks: List[int]
@@ -65,6 +73,7 @@ class Changes:
 
 @dataclasses.dataclass
 class RerenderInfo:
+    """Detailed information about a specific rerender."""
     duration: float
     delta: float
     timestamp: float
@@ -116,6 +125,7 @@ class RerenderInfo:
 
 
 def get_pending_operations(operations: List[int], names: List[str]):
+    """Generator that yields Action objects from raw operation codes."""
     cursor = 0
 
     def _get_name(_node_id, _key_id=None) -> str:
@@ -204,6 +214,7 @@ def get_pending_operations(operations: List[int], names: List[str]):
 
 
 def get_names(operations: List[int]) -> Generator[str, None, None]:
+    """Extract component names from the operations list."""
     index = 0
     while index < len(operations):
         count = operations[index]
@@ -218,6 +229,7 @@ TREE_OPERATION_REMOVE = 2
 
 
 def _operations(ops: List[int]):
+    """Parse operations for a commit."""
     i = 0
 
     # renderer_id = ops[i]
@@ -271,6 +283,7 @@ def _get_changes(changes, item_id: int):
 
 
 def parse_rerenders(data: Data) -> Generator[RerenderInfo, None, None]:
+    """Analyze the profile data and yield rerender information."""
     names = dict()
     items = []
     items_by_node: Dict[int, Action] = dict()
@@ -312,6 +325,7 @@ def parse_rerenders(data: Data) -> Generator[RerenderInfo, None, None]:
 
 
 def report(rerenders: list[RerenderInfo], whole_report=False):
+    """Print a report of the rerenders."""
     total_time = max((r.timestamp for r in rerenders))
     print(f'Общее время перерисовок: {round(total_time, 2)} мс')
 

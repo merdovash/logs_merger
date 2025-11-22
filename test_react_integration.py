@@ -3,6 +3,7 @@ from pathlib import Path
 from timeline_report.report import render_combined_report
 
 def test_react_integration():
+    """Test the integration of React events into the combined report."""
     base_dir = Path("d:/har/parser/src/3")
     har_file = base_dir / "ui.har"
     backend_file = base_dir / "backend.csv"

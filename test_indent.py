@@ -5,6 +5,7 @@ from timeline_report.formatter import _format_table, _format_markdown
 from pathlib import Path
 
 def test_refactoring():
+    """Test that the unified event column is correctly formatted in table and markdown outputs."""
     event = TimelineEvent(
         sequence=1,
         started_at=datetime.now(),
@@ -27,7 +28,6 @@ def test_refactoring():
     report = ExecutionReport(
         source=Path("test.har"),
         generated_at=datetime.now(),
-        total_requests=1,
         duration_ms=10,
         pages={},
         events=[event]

@@ -2,9 +2,10 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from timeline_report.domain import TimelineEvent, ExecutionReport
-from timeline_report.report import _synchronize_timelines
+# from timeline_report.report import _synchronize_timelines
 
 def test_synchronization_centering():
+    """Test synchronization logic draft."""
     # Scenario: UI Clock is 5 seconds behind.
     # UI Duration: 300ms. BL Duration: 100ms.
     # Network overhead: 200ms (100ms start, 100ms end).

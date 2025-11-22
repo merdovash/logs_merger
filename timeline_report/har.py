@@ -39,6 +39,7 @@ def render_execution_report(
 
 
 def main(argv: Optional[Iterable[str]] = None) -> int:
+    """Main entry point for the HAR report generator."""
     parser = argparse.ArgumentParser(
         description="Build a chronological execution report from a HAR network capture.",
     )
