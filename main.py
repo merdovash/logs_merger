@@ -10,6 +10,7 @@ def main():
     parser.add_argument("--limit", type=int, default=100, help="Limit number of events")
     parser.add_argument("--idle-gap", type=float, default=20000, help="Idle gap in ms")
     parser.add_argument("--backend-offset", type=float, default=-1380.0, help="Backend offset in ms")
+    parser.add_argument("--react-offset", type=float, default=36578.0, help="React offset in ms")
 
     args = parser.parse_args()
 
@@ -20,7 +21,8 @@ def main():
         output_format=args.format,
         limit=args.limit,
         idle_gap_ms=args.idle_gap,
-        backend_offset_ms=args.backend_offset
+        backend_offset_ms=args.backend_offset,
+        react_offset_ms=args.react_offset
     ))
 
 if __name__ == "__main__":

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterable, List, Optional, Set
+from typing import Dict, Iterable, List, Optional, Set
 
 from .backend import build_backend_report
+from .constants import START, QUEUE
 from .domain import ExecutionReport, MAX_IDLE_GAP_MS, TimelineEvent
 from .formatter import format_report
 from .parser import build_execution_report
@@ -19,6 +20,7 @@ def build_combined_report(
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
     backend_offset_ms: float = 0.0,
+    react_offset_ms: float = 0.0,
 ) -> ExecutionReport:
     """Parse HAR + backend CSV + React JSON and merge them into a single ExecutionReport."""
 
@@ -57,6 +59,7 @@ def build_combined_report(
             base_time=base_time,
             idle_gap_ms=idle_gap_ms,
             max_duration_ms=max_duration_ms,
+            offset_ms=react_offset_ms,
         )
         
         reports.append(react_report)
@@ -81,6 +84,7 @@ def render_combined_report(
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
     backend_offset_ms: float = 0.0,
+    react_offset_ms: float = 0.0,
 ) -> str:
     report = build_combined_report(
         har_file,
@@ -89,6 +93,7 @@ def render_combined_report(
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
         backend_offset_ms=backend_offset_ms,
+        react_offset_ms=react_offset_ms,
     )
     return format_report(report, output_format, limit)
 
@@ -119,14 +124,25 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
     events = _resequence(events)
 
     # Calculate UI delay for backend queue events
-    last_ui_start = None
+    ui_starts: Dict[str, datetime] = {}
     for event in events:
-        if event.source == "ui" and event.status_text == "start":
-            last_ui_start = event.started_at
+        if event.source == "ui" and event.status_text == START:
+            if event.body_method:
+                ui_starts[event.body_method] = event.started_at
         
-        if event.source == "backend" and event.status_text == "queue ":
-            if last_ui_start:
-                delta = (event.started_at - last_ui_start).total_seconds() * 1000.0
+        if event.source == "backend" and event.status_text == QUEUE:
+            # Try exact match
+            ui_start = ui_starts.get(event.body_method)
+            
+            # If not found, try matching suffix (e.g. "Method" matches "Service.Method")
+            if not ui_start and event.body_method:
+                 for ui_method, timestamp in ui_starts.items():
+                     if event.body_method.endswith(f".{ui_method}") or ui_method.endswith(f".{event.body_method}"):
+                         ui_start = timestamp
+                         break
+            
+            if ui_start:
+                delta = (event.started_at - ui_start).total_seconds() * 1000.0
                 event.metadata["ui_delay_ms"] = delta
     duration_ms = _compute_total_duration(events)
     generated_at = datetime.now(timezone.utc)

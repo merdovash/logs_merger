@@ -24,11 +24,13 @@ class ReactTimelineBuilder:
         *,
         idle_gap_ms: float = MAX_IDLE_GAP_MS,
         max_duration_ms: Optional[float] = None,
+        offset_ms: float = 0.0,
     ):
         self.json_path = Path(json_path)
-        self.base_time = base_time
+        self.base_time = base_time + timedelta(milliseconds=offset_ms)
         self.idle_gap_ms = idle_gap_ms
         self.max_duration_ms = max_duration_ms
+        self.offset_ms = offset_ms
 
     def build(self) -> ExecutionReport:
         data = self._load_json()
@@ -227,11 +229,13 @@ def build_react_report(
     *,
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
+    offset_ms: float = 0.0,
 ) -> ExecutionReport:
     builder = ReactTimelineBuilder(
         Path(json_file),
         base_time,
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
+        offset_ms=offset_ms,
     )
     return builder.build()
