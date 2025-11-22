@@ -179,13 +179,12 @@ class HarTimelineBuilder:
         return max((end - start).total_seconds() * 1000.0, 0.0)
 
 
+TZ = timezone(timedelta(hours=3))
+
+
 def _parse_datetime(value: str) -> datetime:
-    normalized = value.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
-    dt = datetime.fromisoformat(normalized)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+    dt = datetime.fromisoformat(value)
+    dt = dt.replace(tzinfo=TZ) + timedelta(hours=3)
     return dt
 
 

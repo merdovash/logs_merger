@@ -95,11 +95,13 @@ class BackendTimelineBuilder:
         idle_gap_ms: float = MAX_IDLE_GAP_MS,
         max_duration_ms: Optional[float] = None,
         allowed_methods: Optional[Set[str]] = None,
+        offset_ms: float = 0.0,
     ):
         self.csv_path = Path(csv_path)
         self.idle_gap_ms = idle_gap_ms
         self.max_duration_ms = max_duration_ms
         self.allowed_methods = allowed_methods
+        self.offset_ms = offset_ms
 
     def build(self) -> ExecutionReport:
         rows = self._load_rows()
@@ -140,6 +142,7 @@ class BackendTimelineBuilder:
     def _build_events(self, rows: Iterable[BackendRow]) -> List[TimelineEvent]:
         pending: Dict[str, BackendRow] = {}
         events: List[TimelineEvent] = []
+        offset_delta = timedelta(milliseconds=self.offset_ms)
 
         for row in rows:
             key = row.key
@@ -158,7 +161,7 @@ class BackendTimelineBuilder:
 
             start_row = pending.pop(key, None)
             duration_ms = _resolve_duration(row, start_row)
-            started_at = _resolve_start_time(row, start_row, duration_ms)
+            started_at = _resolve_start_time(row, start_row, duration_ms) + offset_delta
             finished_at = started_at + timedelta(milliseconds=duration_ms)
 
             metadata = _build_metadata(row, start_row, key)
@@ -233,10 +236,12 @@ def _parse_row(raw: Dict[str, Any]) -> BackendRow:
 
 
 def _parse_timestamp(value: str) -> datetime:
+    # Backend logs are in UTC+3
+    tz = timezone(timedelta(hours=3))
     for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
         try:
             dt = datetime.strptime(value, fmt)
-            return dt.replace(tzinfo=timezone.utc)
+            return dt.replace(tzinfo=tz)
         except ValueError:
             continue
     raise BackendParsingError(f"Invalid timestamp value: {value}")
@@ -365,12 +370,14 @@ def build_backend_report(
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
     allowed_methods: Optional[Set[str]] = None,
+    offset_ms: float = 0.0,
 ) -> ExecutionReport:
     builder = BackendTimelineBuilder(
         Path(csv_file),
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
         allowed_methods=allowed_methods,
+        offset_ms=offset_ms,
     )
     return builder.build()
 
@@ -383,12 +390,14 @@ def render_backend_report(
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
     allowed_methods: Optional[Set[str]] = None,
+    offset_ms: float = 0.0,
 ) -> str:
     report = build_backend_report(
         csv_file,
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
         allowed_methods=allowed_methods,
+        offset_ms=offset_ms,
     )
     return format_report(report, output_format, limit)
 
@@ -430,6 +439,12 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         default=None,
         help="Include only backend methods from this list (can be repeated)",
     )
+    parser.add_argument(
+        "--offset",
+        type=float,
+        default=0.0,
+        help="Shift backend timestamps by N milliseconds (default: 0)",
+    )
 
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -439,6 +454,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
             idle_gap_ms=args.idle_gap,
             max_duration_ms=args.max_duration,
             allowed_methods=set(args.method) if args.method else None,
+            offset_ms=args.offset,
         )
         report = builder.build()
     except BackendParsingError as exc:

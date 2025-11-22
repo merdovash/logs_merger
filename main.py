@@ -1,4 +1,27 @@
-from timeline_report import render_combined_report
+import argparse
+from timeline_report import render_combined_report, MAX_IDLE_GAP_MS
+
+def main():
+    parser = argparse.ArgumentParser(description="Generate timeline report.")
+    parser.add_argument("--har", default="./3/ui.har", help="Path to HAR file")
+    parser.add_argument("--backend", default="./3/backend.csv", help="Path to backend CSV file")
+    parser.add_argument("--react", default="./3/react.json", help="Path to React JSON file")
+    parser.add_argument("--format", default="markdown", choices=["table", "markdown", "json"], help="Output format")
+    parser.add_argument("--limit", type=int, default=100, help="Limit number of events")
+    parser.add_argument("--idle-gap", type=float, default=20000, help="Idle gap in ms")
+    parser.add_argument("--backend-offset", type=float, default=-1380.0, help="Backend offset in ms")
+
+    args = parser.parse_args()
+
+    print(render_combined_report(
+        args.har,
+        args.backend,
+        react_file=args.react,
+        output_format=args.format,
+        limit=args.limit,
+        idle_gap_ms=args.idle_gap,
+        backend_offset_ms=args.backend_offset
+    ))
+
 if __name__ == "__main__":
-    print(render_combined_report("./3/ui.har", "./3/backend.csv", react_file="./3/react.json", output_format="markdown", limit=100, idle_gap_ms=20000))
-    
+    main()

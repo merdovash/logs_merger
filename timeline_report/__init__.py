@@ -6,12 +6,14 @@ sources (server, mobile, etc.) can plug into the same report pipeline in
 future steps.
 """
 
-from .har import (  # noqa: F401
+from .domain import (  # noqa: F401
     ExecutionReport,
-    HarTimelineBuilder,
+    MAX_IDLE_GAP_MS,
     TimelineEvent,
+)
+from .parser import (  # noqa: F401
+    HarTimelineBuilder,
     build_execution_report,
-    render_execution_report,
 )
 from .backend import (  # noqa: F401
     BackendTimelineBuilder,
