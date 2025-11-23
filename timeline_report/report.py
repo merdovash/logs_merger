@@ -10,7 +10,7 @@ from .domain import ExecutionReport, MAX_IDLE_GAP_MS, TimelineEvent
 from .formatter import format_report
 from .parser import build_execution_report
 from .react import build_react_report
-
+from .offset import calculate_and_apply_offsets
 
 from .files import FileProvider, ExplicitFileProvider
 
@@ -19,18 +19,17 @@ def build_combined_report(
     *,
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
-    backend_offset_ms: float = 0.0,
-    react_offset_ms: float = 0.0,
 ) -> ExecutionReport:
     """
     Parse HAR + backend CSV + React JSON and merge them into a single ExecutionReport.
+    
+    Offsets for backend and React events are calculated automatically to ensure proper
+    synchronization with UI events.
 
     Args:
         provider: FileProvider instance that supplies file paths.
         idle_gap_ms: Max idle gap.
         max_duration_ms: Max duration limit.
-        backend_offset_ms: Time offset for backend events.
-        react_offset_ms: Time offset for React events.
     """
     
     har_file = provider.har_file
@@ -49,7 +48,7 @@ def build_combined_report(
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
         allowed_methods=allowed_methods or None,
-        offset_ms=backend_offset_ms,
+        offset_ms=0.0,
     )
 
     reports = [har_report, backend_report]
@@ -72,18 +71,23 @@ def build_combined_report(
             base_time=base_time,
             idle_gap_ms=idle_gap_ms,
             max_duration_ms=max_duration_ms,
-            offset_ms=react_offset_ms,
+            offset_ms=0.0,
         )
         
         reports.append(react_report)
 
     combined_report = merge_reports(reports)
     
-    if react_file:
-        # Re-sort and re-sequence after merging
-        combined_report.events.sort(key=lambda e: e.started_at)
-        combined_report.events = _resequence(combined_report.events)
-        
+    # Auto-calculate and apply offsets for backend and React events
+    calculate_and_apply_offsets(combined_report.events)
+    
+    # Re-sort and re-sequence after offset application
+    combined_report.events.sort(key=lambda e: e.started_at)
+    combined_report.events = _resequence(combined_report.events)
+    
+    # Recalculate totals after offset application
+    combined_report = _recalculate_totals(combined_report)
+    
     return combined_report
 
 
@@ -94,11 +98,11 @@ def render_combined_report(
     limit: Optional[int] = None,
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
-    backend_offset_ms: float = 0.0,
-    react_offset_ms: float = 0.0,
 ) -> str:
     """
     Build and render a combined report.
+    
+    Offsets are calculated automatically.
 
     Args:
         provider: FileProvider instance.
@@ -106,15 +110,11 @@ def render_combined_report(
         limit: Max number of events to show.
         idle_gap_ms: Max idle gap.
         max_duration_ms: Max duration limit.
-        backend_offset_ms: Time offset for backend events.
-        react_offset_ms: Time offset for React events.
     """
     report = build_combined_report(
         provider,
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
-        backend_offset_ms=backend_offset_ms,
-        react_offset_ms=react_offset_ms,
     )
     return format_report(report, output_format, limit)
 
@@ -274,6 +274,153 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
         total_overhead_ms=total_overhead,
         total_rerender_time_ms=total_rerender_time,
         pages=pages,
+        events=events,
+    )
+
+
+def _recalculate_totals(report: ExecutionReport) -> ExecutionReport:
+    """
+    Recalculate all totals after offset adjustments.
+    
+    This recalculates UI delays, worker time, overhead, and rerender time
+    based on the current event timestamps.
+    
+    Args:
+        report: The execution report with events to recalculate.
+        
+    Returns:
+        Updated execution report with recalculated totals.
+    """
+    events = report.events
+    
+    # Recalculate UI delay for backend queue events
+    ui_starts: Dict[str, datetime] = {}
+    for event in events:
+        if event.source == "ui" and event.status_text == START:
+            if event.body_method:
+                ui_starts[event.body_method] = event.started_at
+        
+        if event.source == "backend" and event.status_text == QUEUE:
+            # Try exact match
+            ui_start = ui_starts.get(event.body_method)
+            
+            # If not found, try matching suffix
+            if not ui_start and event.body_method:
+                for ui_method, timestamp in ui_starts.items():
+                    if event.body_method.endswith(f".{ui_method}") or ui_method.endswith(f".{event.body_method}"):
+                        ui_start = timestamp
+                        break
+
+            if ui_start:
+                delta = (event.started_at - ui_start).total_seconds() * 1000.0
+                event.metadata["ui_delay_ms"] = delta
+    
+    # Calculate totals
+    total_worker_time = 0.0
+    total_overhead = 0.0
+    total_rerender_time = 0.0
+    
+    # For response time calculation
+    backend_finishes: Dict[str, datetime] = {}
+    backend_returns: Dict[str, datetime] = {}
+    
+    # Track start times for duration calculation
+    backend_starts: Dict[str, datetime] = {}
+    react_starts: Dict[str, datetime] = {}
+
+    # Find first UI finish event
+    first_ui_finish: Optional[datetime] = None
+    for event in events:
+        if event.source == "ui" and event.status_text == "finish":
+            first_ui_finish = event.started_at
+            break
+
+    for event in events:
+        # Rerender time: calculated between [react][start] and [react][finish]
+        if event.source == "react":
+            phase = event.metadata.get("phase")
+            commit_id = event.metadata.get("commit_id")
+            
+            if phase == "start" and commit_id:
+                react_starts[commit_id] = event.started_at
+            elif phase == "finish" and commit_id:
+                start_time = react_starts.pop(commit_id, None)
+                if start_time:
+                    # Only count rerenders that start AFTER the first UI finish
+                    if first_ui_finish and start_time > first_ui_finish:
+                        total_rerender_time += (event.started_at - start_time).total_seconds() * 1000.0
+
+        # Worker time: calculated between [bl][start] and [bl][finish]
+        if event.source == "backend":
+            phase = event.metadata.get("phase")
+            req_uuid = event.metadata.get("request_uuid")
+            
+            if phase == START:
+                if req_uuid:
+                    backend_starts[req_uuid] = event.started_at
+            elif phase == FINISH:
+                if req_uuid:
+                    start_time = backend_starts.pop(req_uuid, None)
+                    if start_time:
+                        total_worker_time += (event.started_at - start_time).total_seconds() * 1000.0
+                
+                if event.body_method:
+                    backend_finishes[event.body_method] = event.started_at
+            elif phase == RETURN:
+                if event.body_method:
+                    backend_returns[event.body_method] = event.started_at
+
+        # Overhead - Network (ui_delay_ms)
+        if event.metadata.get("ui_delay_ms"):
+            total_overhead += event.metadata["ui_delay_ms"]
+            
+        # Overhead - Queue (queue_wait_ms)
+        if event.metadata.get("queue_wait_ms"):
+            total_overhead += event.metadata["queue_wait_ms"]
+
+    # Overhead - Response (UI finish - Backend finish/return)
+    for event in events:
+        if event.source == "ui" and event.status_text == "finish":
+            backend_completion = None
+            
+            # First try return (for queue operations)
+            backend_completion = backend_returns.get(event.body_method)
+            
+            # If not found, try matching suffix for return
+            if not backend_completion and event.body_method:
+                for backend_method, timestamp in backend_returns.items():
+                    if event.body_method.endswith(f".{backend_method}") or backend_method.endswith(f".{event.body_method}"):
+                        backend_completion = timestamp
+                        break
+            
+            # If still not found, try finish (for worker operations)
+            if not backend_completion:
+                backend_completion = backend_finishes.get(event.body_method)
+                
+                # If not found, try matching suffix for finish
+                if not backend_completion and event.body_method:
+                    for backend_method, timestamp in backend_finishes.items():
+                        if event.body_method.endswith(f".{backend_method}") or backend_method.endswith(f".{event.body_method}"):
+                            backend_completion = timestamp
+                            break
+            
+            if backend_completion:
+                response_time = (event.started_at - backend_completion).total_seconds() * 1000.0
+                if response_time > 0:
+                    total_overhead += response_time
+
+    # Recalculate duration
+    duration_ms = _compute_total_duration(events)
+    
+    # Return updated report with new totals
+    return ExecutionReport(
+        source=report.source,
+        generated_at=report.generated_at,
+        duration_ms=duration_ms,
+        total_worker_time_ms=total_worker_time,
+        total_overhead_ms=total_overhead,
+        total_rerender_time_ms=total_rerender_time,
+        pages=report.pages,
         events=events,
     )
 

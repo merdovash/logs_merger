@@ -204,10 +204,6 @@ class BackendTimelineBuilder:
             start_phase_label = QUEUE if is_queue_event else START
             finish_phase_label = RETURN if is_queue_event else FINISH
             
-            display_method = backend_method
-            if is_worker_event:
-                display_method = f"  {backend_method}"
-
             queue_wait_ms = None
             if is_worker_event and key in pending_queues:
                 pd_start_row = pending_queues[key]
@@ -221,7 +217,7 @@ class BackendTimelineBuilder:
             events.extend(
                 [
                     _make_backend_event(
-                        backend_method=display_method,
+                        backend_method=backend_method,
                         started_at=started_at,
                         status=None,
                         status_text=start_phase_label,
@@ -230,7 +226,7 @@ class BackendTimelineBuilder:
                         elapsed_ms=None,
                     ),
                     _make_backend_event(
-                        backend_method=display_method,
+                        backend_method=backend_method,
                         started_at=finished_at,
                         status=row.status,
                         status_text=row.status_text or finish_phase_label,

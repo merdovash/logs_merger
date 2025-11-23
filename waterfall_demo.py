@@ -3,6 +3,8 @@ Quick demo of the Waterfall Chart API.
 
 This script demonstrates the most common use cases in a simple, 
 copy-paste friendly format.
+
+Offsets for backend and React events are calculated automatically.
 """
 from pathlib import Path
 from timeline_report import build_combined_report, WaterfallChart, create_waterfall_chart, ExplicitFileProvider
@@ -20,11 +22,7 @@ def demo_2_with_react():
     """Add React events."""
     print("Demo 2: With React events")
     provider = ExplicitFileProvider("./3/ui.har", "./3/backend.csv", "./3/react.json")
-    report = build_combined_report(
-        provider,
-        backend_offset_ms=-1380.0,
-        react_offset_ms=36578.0
-    )
+    report = build_combined_report(provider)
     create_waterfall_chart(report, "demo2_react.html")
     print("  [OK] Created demo2_react.html\n")
 

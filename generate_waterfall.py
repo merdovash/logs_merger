@@ -63,8 +63,6 @@ def main():
     report = build_combined_report(
         provider,
         idle_gap_ms=20000,
-        backend_offset_ms=-1380.0,
-        react_offset_ms=36578.0
     )
     
     # Create waterfall chart using the new API

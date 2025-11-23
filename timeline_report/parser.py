@@ -114,11 +114,14 @@ class HarTimelineBuilder:
             transfer_bytes = _pick_transfer_size(response)
             body_method = _extract_body_method(request)
             bundle_name = _extract_bundle_name(request, response)
+            request_uuid = _extract_request_uuid(response)
 
             metadata = {}
             host = urlparse(url).netloc
             if host:
                 metadata["host"] = host
+            if request_uuid:
+                metadata["request_uuid"] = request_uuid
 
             start_metadata = {**metadata, "phase": START}
             finish_metadata = {**metadata, "phase": FINISH, "elapsed_ms": duration_ms}
@@ -344,6 +347,25 @@ def _looks_like_resource(name: str, response: Dict[str, Any]) -> bool:
         return True
 
     return False
+
+
+def _extract_request_uuid(response: Dict[str, Any]) -> Optional[str]:
+    """Extract request UUID from x-requestuuid response header."""
+    headers = response.get("headers", [])
+    if not headers:
+        return None
+    
+    for header in headers:
+        if not isinstance(header, dict):
+            continue
+        
+        name = header.get("name", "")
+        if name.lower() == "x-requestuuid":
+            value = header.get("value")
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    
+    return None
 
 
 def build_execution_report(
