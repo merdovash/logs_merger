@@ -86,8 +86,8 @@ def build_combined_report(
     combined_report.events = _resequence(combined_report.events)
     
     # Recalculate totals after offset application
-    combined_report = _recalculate_totals(combined_report)
     combined_report = _readjust_events(combined_report)
+    combined_report = _recalculate_totals(combined_report)
     
     return combined_report
 
@@ -284,9 +284,18 @@ def _readjust_events(report: ExecutionReport) -> ExecutionReport:
     Substructs from all events first event since_start_ms
     """
     events = report.events
-    first_event = events[0]
+    first_event = next((event for event in events if event.source != 'react-component'), None)
+    if not first_event:
+        return report
+    offset = first_event.since_start_ms
+    to_remove = []
     for event in events:
-        event.since_start_ms -= first_event.since_start_ms
+        event.since_start_ms -= offset
+        # event.started_at -= timedelta(milliseconds=offset)
+        if event.since_start_ms < 0:
+            to_remove.append(event)
+    for el in to_remove:
+        events.remove(el)
     return report
 
 
@@ -352,7 +361,7 @@ def _recalculate_totals(report: ExecutionReport) -> ExecutionReport:
         if event.source == "react":
             phase = event.metadata.get("phase")
             commit_id = event.metadata.get("commit_id")
-            
+
             if phase == "start" and commit_id:
                 react_starts[commit_id] = event.started_at
             elif phase == "finish" and commit_id:
@@ -453,7 +462,7 @@ def _compute_total_duration(events: List[TimelineEvent]) -> float:
     if not events:
         return 0.0
     start = events[0].started_at
-    end = max(event.started_at + timedelta(milliseconds=event.duration_ms) for event in events)
+    end = max(event.started_at + timedelta(milliseconds=event.duration_ms) for event in events if event.since_start_ms >= 0)
     return max((end - start).total_seconds() * 1000.0, 0.0)
 
 
