@@ -7,30 +7,61 @@ from timeline_report import build_combined_report, WaterfallChart
 def main():
     """Generate HTML waterfall report and save to file."""
     
-    # Check if data files exist
-    data_dir = Path("./3")
-    har_file = data_dir / "ui.har"
-    backend_file = data_dir / "backend.csv"
-    react_file = data_dir / "react.json"
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Generate HTML waterfall visualization.")
+    parser.add_argument("--folder", type=Path, default=Path("./3"), help="Folder containing data files (default: ./3)")
+    parser.add_argument("--har", type=Path, help="Path to HAR file (overrides folder)")
+    parser.add_argument("--backend", type=Path, help="Path to backend CSV file (overrides folder)")
+    parser.add_argument("--react", type=Path, help="Path to React JSON file (overrides folder)")
     
-    if not har_file.exists():
-        print(f"Error: HAR file not found at {har_file}")
-        return
+    args = parser.parse_args()
     
-    if not backend_file.exists():
-        print(f"Error: Backend file not found at {backend_file}")
-        return
-    
+    from timeline_report import FolderFileProvider, ExplicitFileProvider
+
+    # Determine file provider
+    if args.har or args.backend or args.react:
+        # Use explicit paths if any are provided (others might be None, handled by provider or error later)
+        # However, ExplicitFileProvider expects paths.
+        # If the user mixes --folder and --har, we should probably prioritize --har but use folder for others?
+        # The previous logic was: if arg provided use it, else look in folder.
+        # Let's construct explicit paths resolving against folder if needed.
+        
+        def resolve(path_arg, folder, ext):
+            if path_arg:
+                return path_arg
+            # If not provided, try to find in folder
+            files = list(folder.glob(f"*{ext}"))
+            return files[0] if files else None
+
+        har = resolve(args.har, args.folder, ".har")
+        backend = resolve(args.backend, args.folder, ".csv")
+        react = resolve(args.react, args.folder, ".json")
+        
+        if not har:
+             print(f"Error: No .har file found (checked args and {args.folder})")
+             return
+        if not backend:
+             print(f"Error: No .csv file found (checked args and {args.folder})")
+             return
+
+        provider = ExplicitFileProvider(har, backend, react)
+    else:
+        # Pure folder mode
+        try:
+            provider = FolderFileProvider(args.folder)
+        except FileNotFoundError as e:
+            print(f"Error: {e}")
+            return
+
     print("Generating waterfall timeline report...")
-    print(f"  HAR: {har_file}")
-    print(f"  Backend: {backend_file}")
-    print(f"  React: {react_file if react_file.exists() else 'Not found (optional)'}")
+    print(f"  HAR: {provider.har_file}")
+    print(f"  Backend: {provider.backend_file}")
+    print(f"  React: {provider.react_file if provider.react_file else 'Not found (optional)'}")
     
     # Build the combined report
     report = build_combined_report(
-        str(har_file),
-        str(backend_file),
-        react_file=str(react_file) if react_file.exists() else None,
+        provider,
         idle_gap_ms=20000,
         backend_offset_ms=-1380.0,
         react_offset_ms=36578.0

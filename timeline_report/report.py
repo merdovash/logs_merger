@@ -12,10 +12,10 @@ from .parser import build_execution_report
 from .react import build_react_report
 
 
+from .files import FileProvider, ExplicitFileProvider
+
 def build_combined_report(
-    har_file: Path | str,
-    backend_file: Path | str,
-    react_file: Optional[Path | str] = None,
+    provider: FileProvider,
     *,
     idle_gap_ms: float = MAX_IDLE_GAP_MS,
     max_duration_ms: Optional[float] = None,
@@ -26,14 +26,16 @@ def build_combined_report(
     Parse HAR + backend CSV + React JSON and merge them into a single ExecutionReport.
 
     Args:
-        har_file: Path to the HAR file.
-        backend_file: Path to the backend CSV file.
-        react_file: Optional path to the React JSON file.
+        provider: FileProvider instance that supplies file paths.
         idle_gap_ms: Max idle gap.
         max_duration_ms: Max duration limit.
         backend_offset_ms: Time offset for backend events.
         react_offset_ms: Time offset for React events.
     """
+    
+    har_file = provider.har_file
+    backend_file = provider.backend_file
+    react_file = provider.react_file
 
     har_report = build_execution_report(
         har_file,
@@ -86,9 +88,7 @@ def build_combined_report(
 
 
 def render_combined_report(
-    har_file: Path | str,
-    backend_file: Path | str,
-    react_file: Optional[Path | str] = None,
+    provider: FileProvider,
     *,
     output_format: str = "table",
     limit: Optional[int] = None,
@@ -101,9 +101,7 @@ def render_combined_report(
     Build and render a combined report.
 
     Args:
-        har_file: Path to the HAR file.
-        backend_file: Path to the backend CSV file.
-        react_file: Optional path to the React JSON file.
+        provider: FileProvider instance.
         output_format: Output format (table, markdown, json).
         limit: Max number of events to show.
         idle_gap_ms: Max idle gap.
@@ -112,9 +110,7 @@ def render_combined_report(
         react_offset_ms: Time offset for React events.
     """
     report = build_combined_report(
-        har_file,
-        backend_file,
-        react_file=react_file,
+        provider,
         idle_gap_ms=idle_gap_ms,
         max_duration_ms=max_duration_ms,
         backend_offset_ms=backend_offset_ms,

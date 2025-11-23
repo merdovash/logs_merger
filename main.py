@@ -14,10 +14,13 @@ def main():
     
     Parses command line arguments and prints the rendered report to stdout.
     """
+    from pathlib import Path
+
     parser = argparse.ArgumentParser(description="Generate timeline report.")
-    parser.add_argument("--har", default="./3/ui.har", help="Path to HAR file")
-    parser.add_argument("--backend", default="./3/backend.csv", help="Path to backend CSV file")
-    parser.add_argument("--react", default="./3/react.json", help="Path to React JSON file")
+    parser.add_argument("--folder", type=Path, default=Path("./3"), help="Folder containing data files (default: ./3)")
+    parser.add_argument("--har", help="Path to HAR file (overrides folder)")
+    parser.add_argument("--backend", help="Path to backend CSV file (overrides folder)")
+    parser.add_argument("--react", help="Path to React JSON file (overrides folder)")
     parser.add_argument("--format", default="markdown", choices=["table", "markdown", "json", "html"], help="Output format")
     parser.add_argument("--limit", type=int, default=100, help="Limit number of events")
     parser.add_argument("--idle-gap", type=float, default=20000, help="Idle gap in ms")
@@ -26,10 +29,37 @@ def main():
 
     args = parser.parse_args()
 
+    from timeline_report import FolderFileProvider, ExplicitFileProvider
+
+    # Determine file provider
+    if args.har or args.backend or args.react:
+        def resolve(path_arg, folder, ext):
+            if path_arg:
+                return path_arg
+            files = list(folder.glob(f"*{ext}"))
+            return files[0] if files else None
+
+        har = resolve(args.har, args.folder, ".har")
+        backend = resolve(args.backend, args.folder, ".csv")
+        react = resolve(args.react, args.folder, ".json")
+        
+        if not har:
+             print(f"Error: No .har file found (checked args and {args.folder})")
+             return
+        if not backend:
+             print(f"Error: No .csv file found (checked args and {args.folder})")
+             return
+
+        provider = ExplicitFileProvider(har, backend, react)
+    else:
+        try:
+            provider = FolderFileProvider(args.folder)
+        except FileNotFoundError as e:
+            print(f"Error: {e}")
+            return
+
     print(render_combined_report(
-        args.har,
-        args.backend,
-        react_file=args.react,
+        provider,
         output_format=args.format,
         limit=args.limit,
         idle_gap_ms=args.idle_gap,

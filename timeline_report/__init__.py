@@ -29,4 +29,9 @@ from .waterfall import (  # noqa: F401
     WaterfallChart,
     create_waterfall_chart,
 )
+from .files import (  # noqa: F401
+    FileProvider,
+    FolderFileProvider,
+    ExplicitFileProvider,
+)
 

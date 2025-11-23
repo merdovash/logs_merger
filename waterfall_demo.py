@@ -5,13 +5,13 @@ This script demonstrates the most common use cases in a simple,
 copy-paste friendly format.
 """
 from pathlib import Path
-from timeline_report import build_combined_report, WaterfallChart, create_waterfall_chart
-
+from timeline_report import build_combined_report, WaterfallChart, create_waterfall_chart, ExplicitFileProvider
 
 def demo_1_simplest():
     """Simplest possible usage - 2 lines of code."""
     print("Demo 1: Simplest usage (2 lines)")
-    report = build_combined_report("./3/ui.har", "./3/backend.csv")
+    provider = ExplicitFileProvider("./3/ui.har", "./3/backend.csv")
+    report = build_combined_report(provider)
     create_waterfall_chart(report, "demo1_simple.html")
     print("  [OK] Created demo1_simple.html\n")
 
@@ -19,10 +19,9 @@ def demo_1_simplest():
 def demo_2_with_react():
     """Add React events."""
     print("Demo 2: With React events")
+    provider = ExplicitFileProvider("./3/ui.har", "./3/backend.csv", "./3/react.json")
     report = build_combined_report(
-        "./3/ui.har", 
-        "./3/backend.csv",
-        react_file="./3/react.json",
+        provider,
         backend_offset_ms=-1380.0,
         react_offset_ms=36578.0
     )
@@ -33,7 +32,8 @@ def demo_2_with_react():
 def demo_3_custom_colors():
     """Customize the colors."""
     print("Demo 3: Custom colors")
-    report = build_combined_report("./3/ui.har", "./3/backend.csv")
+    provider = ExplicitFileProvider("./3/ui.har", "./3/backend.csv")
+    report = build_combined_report(provider)
     create_waterfall_chart(
         report,
         "demo3_colors.html",
@@ -46,7 +46,8 @@ def demo_3_custom_colors():
 def demo_4_fluent_api():
     """Use the fluent API for more control."""
     print("Demo 4: Fluent API")
-    report = build_combined_report("./3/ui.har", "./3/backend.csv")
+    provider = ExplicitFileProvider("./3/ui.har", "./3/backend.csv")
+    report = build_combined_report(provider)
     
     path = (WaterfallChart(report, title="Custom Timeline")
         .set_colors(ui="#0288d1", backend="#d32f2f")
@@ -59,7 +60,8 @@ def demo_4_fluent_api():
 def demo_5_get_html_string():
     """Get HTML as string instead of saving to file."""
     print("Demo 5: Get HTML string")
-    report = build_combined_report("./3/ui.har", "./3/backend.csv")
+    provider = ExplicitFileProvider("./3/ui.har", "./3/backend.csv")
+    report = build_combined_report(provider)
     
     # No output_path = returns HTML string
     html = create_waterfall_chart(report, title="String Output")
@@ -71,7 +73,8 @@ def demo_5_get_html_string():
 def demo_6_limited_events():
     """Show only first N events."""
     print("Demo 6: Limited events")
-    report = build_combined_report("./3/ui.har", "./3/backend.csv")
+    provider = ExplicitFileProvider("./3/ui.har", "./3/backend.csv")
+    report = build_combined_report(provider)
     create_waterfall_chart(report, "demo6_limited.html", limit=50)
     print("  [OK] Created demo6_limited.html (first 50 events only)\n")
 
