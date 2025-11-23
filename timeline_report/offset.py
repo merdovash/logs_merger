@@ -105,19 +105,31 @@ class BackendOffsetCalculator(OffsetCalculator):
             if ui_boundary:
                 ui_start, ui_finish = ui_boundary
                 
-                # Calculate offset needed for backend_start to be after ui_start
-                offset_for_start = (ui_start - backend_start).total_seconds() * 1000.0
+                # Calculate durations
+                backend_duration = (backend_finish - backend_start).total_seconds() * 1000.0
+                ui_duration = (ui_finish - ui_start).total_seconds() * 1000.0
                 
-                # Calculate offset needed for backend_finish to be before ui_finish
-                offset_for_finish = (ui_finish - backend_finish).total_seconds() * 1000.0
+                # Add small margins for visual separation (2ms on each side)
+                margin_ms = 2.0
                 
-                # We need backend events to fit strictly inside UI events
-                # So we need: ui_start < backend_start + offset < backend_finish + offset < ui_finish
-                # This means: offset > (ui_start - backend_start) AND offset < (ui_finish - backend_finish)
-                # We take the more restrictive constraint (minimum offset)
+                if backend_duration + 2 * margin_ms <= ui_duration:
+                    # Backend fits inside UI with margins
+                    # Calculate offset to align starts with margin
+                    offset_for_start = (ui_start - backend_start).total_seconds() * 1000.0 + margin_ms
+                    
+                    # Calculate offset to align finishes with margin  
+                    offset_for_finish = (ui_finish - backend_finish).total_seconds() * 1000.0 - margin_ms
+                    
+                    # Take the more restrictive constraint
+                    required_offset = max(offset_for_start, offset_for_finish)
+                else:
+                    # Backend is longer than UI - center it within UI boundaries
+                    ui_center = ui_start + (ui_finish - ui_start) / 2
+                    backend_center = backend_start + (backend_finish - backend_start) / 2
+                    
+                    # Offset to align centers
+                    required_offset = (ui_center - backend_center).total_seconds() * 1000.0
                 
-                # Take the larger of the two to ensure both constraints are met
-                required_offset = max(offset_for_start, offset_for_finish)
                 min_offset = min(min_offset, required_offset)
         
         return min_offset
