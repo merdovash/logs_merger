@@ -87,6 +87,7 @@ def build_combined_report(
     
     # Recalculate totals after offset application
     combined_report = _recalculate_totals(combined_report)
+    combined_report = _readjust_events(combined_report)
     
     return combined_report
 
@@ -276,6 +277,17 @@ def merge_reports(reports: Iterable[ExecutionReport]) -> ExecutionReport:
         pages=pages,
         events=events,
     )
+
+
+def _readjust_events(report: ExecutionReport) -> ExecutionReport:
+    """
+    Substructs from all events first event since_start_ms
+    """
+    events = report.events
+    first_event = events[0]
+    for event in events:
+        event.since_start_ms -= first_event.since_start_ms
+    return report
 
 
 def _recalculate_totals(report: ExecutionReport) -> ExecutionReport:
