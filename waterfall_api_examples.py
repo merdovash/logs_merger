@@ -9,6 +9,7 @@ from timeline_report import (
     build_combined_report,
     WaterfallChart,
     create_waterfall_chart,
+    ExplicitFileProvider,
 )
 
 
@@ -17,13 +18,12 @@ def example_1_basic():
     print("Example 1: Basic waterfall chart")
     
     # Build the report
-    report = build_combined_report(
+    provider = ExplicitFileProvider(
         "./3/ui.har",
         "./3/backend.csv",
-        react_file="./3/react.json",
-        backend_offset_ms=-1380.0,
-        react_offset_ms=36578.0
+        react="./3/react.json"
     )
+    report = build_combined_report(provider)
     
     # Create and save chart with defaults
     output = create_waterfall_chart(report, "example1_basic.html")
@@ -34,13 +34,12 @@ def example_2_custom_colors():
     """Example 2: Customize colors."""
     print("\nExample 2: Custom color scheme")
     
-    report = build_combined_report(
+    provider = ExplicitFileProvider(
         "./3/ui.har",
         "./3/backend.csv",
-        react_file="./3/react.json",
-        backend_offset_ms=-1380.0,
-        react_offset_ms=36578.0
+        react="./3/react.json"
     )
+    report = build_combined_report(provider)
     
     # Use convenience function with custom colors
     output = create_waterfall_chart(
@@ -58,13 +57,12 @@ def example_3_fluent_api():
     """Example 3: Using the fluent API for advanced customization."""
     print("\nExample 3: Fluent API with chaining")
     
-    report = build_combined_report(
+    provider = ExplicitFileProvider(
         "./3/ui.har",
         "./3/backend.csv",
-        react_file="./3/react.json",
-        backend_offset_ms=-1380.0,
-        react_offset_ms=36578.0
+        react="./3/react.json"
     )
+    report = build_combined_report(provider)
     
     # Use fluent API for full control
     chart = WaterfallChart(report, title="Advanced Timeline Chart")
@@ -84,11 +82,11 @@ def example_4_minimal():
     """Example 4: Minimal chart without legend and stats."""
     print("\nExample 4: Minimal chart")
     
-    report = build_combined_report(
+    provider = ExplicitFileProvider(
         "./3/ui.har",
-        "./3/backend.csv",
-        backend_offset_ms=-1380.0,
+        "./3/backend.csv"
     )
+    report = build_combined_report(provider)
     
     # Create minimal chart
     chart = WaterfallChart(report, title="Minimal Timeline")
@@ -104,13 +102,12 @@ def example_5_limited_events():
     """Example 5: Show only first N events."""
     print("\nExample 5: Limited to 50 events")
     
-    report = build_combined_report(
+    provider = ExplicitFileProvider(
         "./3/ui.har",
         "./3/backend.csv",
-        react_file="./3/react.json",
-        backend_offset_ms=-1380.0,
-        react_offset_ms=36578.0
+        react="./3/react.json"
     )
+    report = build_combined_report(provider)
     
     # Limit to first 50 events
     output = create_waterfall_chart(
@@ -126,11 +123,11 @@ def example_6_html_string():
     """Example 6: Get HTML as string instead of saving."""
     print("\nExample 6: HTML string output")
     
-    report = build_combined_report(
+    provider = ExplicitFileProvider(
         "./3/ui.har",
-        "./3/backend.csv",
-        backend_offset_ms=-1380.0,
+        "./3/backend.csv"
     )
+    report = build_combined_report(provider)
     
     # Get HTML as string (no output_path)
     html_content = create_waterfall_chart(report, title="In-Memory Chart")
@@ -147,13 +144,12 @@ def example_7_multiple_charts():
     print("\nExample 7: Multiple charts from same data")
     
     # Build report once
-    report = build_combined_report(
+    provider = ExplicitFileProvider(
         "./3/ui.har",
         "./3/backend.csv",
-        react_file="./3/react.json",
-        backend_offset_ms=-1380.0,
-        react_offset_ms=36578.0
+        react="./3/react.json"
     )
+    report = build_combined_report(provider)
     
     # Create multiple variations
     configs = [
